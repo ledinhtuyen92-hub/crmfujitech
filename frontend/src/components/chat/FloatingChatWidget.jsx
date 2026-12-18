@@ -325,7 +325,7 @@ export default function FloatingChatWidget() {
     <>
       {/* ── 1. Floating Action Button (Góc dưới bên phải) ── */}
       {!isWidgetOpen && (
-        <div style={{ position: 'fixed', bottom: isMobile ? 'calc(16px + env(safe-area-inset-bottom, 0px))' : 24, right: isMobile ? 14 : 24, zIndex: 1050 }}>
+        <div style={{ position: 'fixed', bottom: isMobile ? 'calc(16px + env(safe-area-inset-bottom, 0px))' : 24, right: isMobile ? 14 : 24, zIndex: 990 }}>
           <Tooltip title="Chat nội bộ công ty" placement="left">
             <Badge count={totalUnreadCount} overflowCount={99} offset={[-4, 4]}>
               <Button

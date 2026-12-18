@@ -1066,10 +1066,15 @@ export default function DeliveryList() {
       {/* ── Drawer View Order Details ──────────────────────────────────── */}
       <Drawer
         title={
-          <Space>
-            <PrinterOutlined style={{ color: '#10b981' }} />
-            <Text strong>Chi tiết Đơn Hàng {viewingOrder?.order_number}</Text>
-          </Space>
+          <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', flexWrap: 'wrap', gap: isMobile ? 10 : 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, width: isMobile ? '100%' : 'auto' }}>
+              <PrinterOutlined style={{ color: '#10b981', flexShrink: 0 }} />
+              <Text strong style={{ fontSize: isMobile ? 15 : 16 }}>Chi tiết Đơn Hàng {viewingOrder?.order_number}</Text>
+            </div>
+            <Button type="primary" size={isMobile ? 'small' : 'middle'} icon={<PrinterOutlined />} onClick={handlePrintOrPDF} style={{ background: '#10b981', borderColor: '#10b981', alignSelf: isMobile ? 'flex-start' : 'auto' }}>
+              In Đơn Hàng
+            </Button>
+          </div>
         }
         width={(() => {
           const et = getEffectiveTemplate(viewingOrder)
@@ -1077,11 +1082,6 @@ export default function DeliveryList() {
         })()}
         open={drawerVisible}
         onClose={() => setDrawerVisible(false)}
-        extra={
-          <Button type="primary" icon={<PrinterOutlined />} onClick={handlePrintOrPDF} style={{ background: '#10b981', borderColor: '#10b981' }}>
-            In Đơn Hàng
-          </Button>
-        }
       >
         {viewingOrder && (
           <div>
