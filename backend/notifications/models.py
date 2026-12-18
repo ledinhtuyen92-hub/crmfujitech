@@ -225,16 +225,19 @@ class WebPushConfig(models.Model):
 
         import base64
         from cryptography.hazmat.primitives import serialization
-        from py_vapid import Vapid
+        from cryptography.hazmat.primitives.asymmetric import ec
 
-        vapid = Vapid()
-        vapid.generate_keys()
-        raw_pub = vapid.public_key.public_bytes(
+        private_key_obj = ec.generate_private_key(ec.SECP256R1())
+        raw_pub = private_key_obj.public_key().public_bytes(
             serialization.Encoding.X962,
             serialization.PublicFormat.UncompressedPoint,
         )
         pub_b64 = base64.urlsafe_b64encode(raw_pub).rstrip(b"=").decode("utf-8")
-        priv_pem = vapid.private_pem().decode("utf-8")
+        priv_pem = private_key_obj.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode("utf-8")
 
         obj, _ = cls.objects.update_or_create(
             pk=1,
