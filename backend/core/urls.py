@@ -38,6 +38,8 @@ urlpatterns = [
     path('api/ai_agents/', include('ai_agents.urls')),
     # ── Live Sessions (Livestream E-commerce) ─────────────────────────
     path('api/live_sessions/', include('live_sessions.urls')),
+    # ── Internal Chat (Chat Nội Bộ) ──────────────────────────────────
+    path('api/chat/', include('chat.urls')),
 ]
 
 from .media_view import serve_media_with_ranges

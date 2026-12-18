@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useNavigate } from 'react-router-dom'
 import { message } from 'antd'
 import api from '../utils/api'
+import { syncAppBadge, syncExistingSubscriptionIfGranted, unsubscribeDeviceFromPush } from '../utils/webPush'
 
 const AuthContext = createContext(null)
 
@@ -50,6 +51,7 @@ export function AuthProvider({ children }) {
       .then(({ data }) => {
         setUser(data)
         fetchCompanySettings()
+        syncExistingSubscriptionIfGranted()
       })
       .catch(() => {
         localStorage.removeItem('accessToken')
@@ -71,11 +73,14 @@ export function AuthProvider({ children }) {
     setUser(data.user)
     fetchPublicSettings()
     fetchCompanySettings()
+    syncExistingSubscriptionIfGranted()
     return data.user
   }, [fetchPublicSettings, fetchCompanySettings])
 
   // ── Đăng xuất ──────────────────────────────────────────────────────
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    await unsubscribeDeviceFromPush().catch(() => {})
+    syncAppBadge(0)
     localStorage.removeItem('accessToken')
     localStorage.removeItem('refreshToken')
     setUser(null)
@@ -150,6 +155,7 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       user,
+      token: localStorage.getItem('accessToken'),
       loading,
       isAuthenticated,
       isSuperAdmin,

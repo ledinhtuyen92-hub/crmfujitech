@@ -130,39 +130,61 @@ class AiAgentViewSet(viewsets.ModelViewSet):
         model_name = validated_data.get('model_name')
         
         if provider and model_name:
-            from .services import get_api_keys
+            from .services import (
+                execute_with_model_fallback,
+                get_api_keys,
+                is_model_unavailable_error,
+            )
             company = self.request.user.company
             keys = get_api_keys(company, provider)
             if keys:
                 api_key = keys[0]
-                try:
+                is_auto_alias = model_name.endswith('-latest')
+
+                def _probe_model(m_name: str):
                     if provider == 'gemini':
                         from google import genai as google_genai
                         client = google_genai.Client(api_key=api_key)
-                        client.models.generate_content(model=model_name, contents="hi")
-                    elif provider == 'openai':
+                        return client.models.generate_content(model=m_name, contents="hi")
+                    if provider == 'openai':
                         from openai import OpenAI
                         client = OpenAI(api_key=api_key)
-                        client.chat.completions.create(
-                            model=model_name,
+                        return client.chat.completions.create(
+                            model=m_name,
                             messages=[{"role": "user", "content": "hi"}],
-                            max_completion_tokens=1
+                            max_completion_tokens=1,
                         )
-                    elif provider == 'anthropic':
+                    if provider == 'anthropic':
                         from anthropic import Anthropic
                         client = Anthropic(api_key=api_key)
-                        client.messages.create(
-                            model=model_name,
+                        return client.messages.create(
+                            model=m_name,
                             max_tokens=1,
-                            messages=[{"role": "user", "content": "hi"}]
+                            messages=[{"role": "user", "content": "hi"}],
                         )
+                    return None
+
+                try:
+                    if is_auto_alias:
+                        # Các alias '-latest' sẽ tự động ánh xạ sang model tối ưu nhất đang được Google cấp quyền
+                        execute_with_model_fallback(provider, api_key, model_name, _probe_model)
+                    else:
+                        _probe_model(model_name)
                 except Exception as e:
                     err = str(e).lower()
                     if '429' in err or 'quota' in err or 'resource_exhausted' in err:
                         # Bỏ qua lỗi Rate Limit để không chặn người dùng lưu cấu hình Agent
                         pass
-                    elif 'not found' in err or '404' in err or '403' in err or 'permission' in err:
-                        raise serializers.ValidationError({"model_name": f"Mô hình '{model_name}' bị chặn hoặc tài khoản của bạn chưa được cấp quyền dùng nó. Vui lòng chọn mô hình khác."})
+                    elif is_model_unavailable_error(e):
+                        detail = str(e).strip().replace('\n', ' ')
+                        if len(detail) > 180:
+                            detail = detail[:177] + '...'
+                        raise serializers.ValidationError({
+                            "model_name": (
+                                f"Mô hình '{model_name}' bị chặn hoặc tài khoản của bạn chưa được cấp quyền dùng nó. "
+                                f"Vui lòng chọn mô hình khác. (Chi tiết: {detail})"
+                            )
+                        })
 
     @action(detail=False, methods=['GET'], url_path='default-prompt')
     def default_prompt(self, request):
@@ -601,20 +623,9 @@ class CompanyAiSettingsViewSet(viewsets.ModelViewSet):
 
         try:
             if provider == 'gemini':
-                from google import genai as google_genai
-                client = google_genai.Client(api_key=api_key)
-                SKIP_KEYWORDS = ['tts', 'embed', 'aqa', 'imagen', 'veo', 'audio', 'live', 'translate', 'robotics', 'research', 'nano', 'lyria', 'omni', 'computer', 'antigravity', 'clip', 'image']
-                for m in client.models.list():
-                    name = m.name  # e.g. "models/gemini-2.5-flash"
-                    # Only include text generation models
-                    if hasattr(m, 'supported_actions') and m.supported_actions and 'generateContent' in m.supported_actions:
-                        short_name = name.replace('models/', '')
-                        if not any(kw in short_name.lower() for kw in SKIP_KEYWORDS):
-                            models.append({'id': short_name, 'name': short_name})
-                
-                verified_models = models # Bỏ qua xác thực để tránh lỗi 429 Quota Exceeded
-                
-                models = verified_models
+                from .services import fetch_gemini_text_models, rank_gemini_models
+                ranked = rank_gemini_models(fetch_gemini_text_models(api_key), 'gemini-flash-latest')
+                models = [{'id': m, 'name': m} for m in ranked]
 
             elif provider == 'openai':
                 from openai import OpenAI

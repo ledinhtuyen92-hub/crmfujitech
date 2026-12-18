@@ -125,6 +125,30 @@ until docker exec crm_web echo "ready" > /dev/null 2>&1; do
 done
 echo "✅ Container crm_web da san sang!"
 
+# Kiem tra nhanh thu vien Web Push (pywebpush) trong container web & celery
+NEED_REBUILD=0
+if ! docker exec crm_web python -c "import pywebpush" >/dev/null 2>&1; then
+    echo "📦 Container crm_web thieu pywebpush! Dang cai dat nhanh..."
+    if ! docker exec -u 0 crm_web pip install --no-cache-dir --root-user-action=ignore "pywebpush>=2.0.0"; then
+        echo "⚠  Cai nhanh crm_web that bai, se rebuild Docker image..."
+        NEED_REBUILD=1
+    fi
+fi
+if ! docker exec crm_celery python -c "import pywebpush" >/dev/null 2>&1; then
+    echo "📦 Container crm_celery thieu pywebpush! Dang cai dat nhanh..."
+    if ! docker exec -u 0 crm_celery pip install --no-cache-dir --root-user-action=ignore "pywebpush>=2.0.0"; then
+        echo "⚠  Cai nhanh crm_celery that bai, se rebuild Docker image..."
+        NEED_REBUILD=1
+    fi
+fi
+if [ "$NEED_REBUILD" -eq 1 ]; then
+    echo "🔨 Dang rebuild Docker image de cai day du thu vien..."
+    docker compose up -d --build
+    sleep 5
+fi
+docker exec crm_web python -c "import pywebpush; print('✅ Da kiem tra: pywebpush san sang trong crm_web')"
+docker exec crm_celery python -c "import pywebpush; print('✅ Da kiem tra: pywebpush san sang trong crm_celery')"
+
 # 3. Chay migrate neu co thay doi DB schema
 echo ""
 echo "🗄  [2/5] Kiem tra va cap nhat cau truc Database..."
@@ -155,6 +179,11 @@ echo "✅ Backend va Celery da duoc khoi dong lai!"
 # 7. Reload Nginx de phuc vu file moi nhat
 echo ""
 echo "🔥 [6/6] Dang reload Nginx de ap dung giao dien moi..."
+# Kiem tra va bo sung cau hinh WebSocket (/ws/) vao Nginx (ca port 80 va 443 SSL)
+if [ -f scripts/patch_vps_nginx.py ]; then
+    python3 scripts/patch_vps_nginx.py || true
+fi
+
 # Bat tinh nang GZIP cua Nginx de giam thoi gian load ReactJS / API payload
 if [ -f /etc/nginx/sites-available/crm ] && ! grep -q "gzip_types" /etc/nginx/sites-available/crm; then
     sed -i '/client_max_body_size/a \

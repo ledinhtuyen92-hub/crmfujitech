@@ -252,9 +252,9 @@ class ZaloWebhookView(APIView):
             )
             msg_created = True
 
-        # Push realtime notification cho nhân viên phụ trách
-        if social_lead.assigned_to:
-            self._push_notification(social_lead, message_text)
+        # Push realtime notification + Web Push cho nhân viên phụ trách / bộ phận CSKH
+        if msg_created:
+            self._push_notification(social_lead, message_text or "[Đính kèm]")
 
         # Trigger AI — chỉ khi tin nhắn mới (msg_created=True), tránh trigger lại khi Zalo retry
         if msg_created and social_lead.oa_config and social_lead.oa_config.is_ai_active and social_lead.oa_config.ai_agent_id:
@@ -352,27 +352,50 @@ class ZaloWebhookView(APIView):
         ).update(status=SocialLead.STATUS_ARCHIVED)
 
     def _push_notification(self, social_lead, message_text):
-        """Gửi realtime notification qua WebSocket."""
-        try:
-            from channels.layers import get_channel_layer
-            from asgiref.sync import async_to_sync
+        """Gửi realtime notification qua WebSocket và Web Push tới thiết bị."""
+        if social_lead.assigned_to_id:
+            try:
+                from channels.layers import get_channel_layer
+                from asgiref.sync import async_to_sync
 
-            channel_layer = get_channel_layer()
-            group_name = f"user_{social_lead.assigned_to.id}"
-            async_to_sync(channel_layer.group_send)(
-                group_name,
-                {
-                    "type": "send_notification",
-                    "data": {
-                        "type": "zalo_new_message",
-                        "title": f"💬 Tin nhắn Zalo từ {social_lead.display_name or 'Khách'}",
-                        "message": message_text[:100],
-                        "link": f"/zalo/inbox/{social_lead.id}",
+                channel_layer = get_channel_layer()
+                group_name = f"user_{social_lead.assigned_to.id}"
+                async_to_sync(channel_layer.group_send)(
+                    group_name,
+                    {
+                        "type": "send_notification",
+                        "data": {
+                            "type": "zalo_new_message",
+                            "title": f"Tin nhắn Zalo từ {social_lead.display_name or 'Khách'}",
+                            "message": (message_text or "")[:100],
+                            "link": f"/zalo/inbox/{social_lead.id}",
+                        },
                     },
-                },
+                )
+            except Exception as e:
+                logger.warning(f"[Webhook] Không thể push notification WebSocket: {e}")
+
+        try:
+            from notifications.webpush import get_omnichannel_push_recipients, send_web_push_to_users
+
+            recipients = get_omnichannel_push_recipients(
+                company_id=social_lead.company_id,
+                assigned_to_id=social_lead.assigned_to_id,
+                view_all_perm="zalo.view_all_inbox",
+                view_unassigned_perm="zalo.view_unassigned_inbox",
             )
+            if recipients:
+                lead_name = social_lead.display_name or "Khách hàng Zalo"
+                send_web_push_to_users(
+                    recipients,
+                    title=f"Zalo · {lead_name}",
+                    body=(message_text or "[Tin nhắn đính kèm]")[:180],
+                    url=f"/zalo/inbox?lead={social_lead.id}",
+                    tag=f"zalo-lead-{social_lead.id}",
+                    category="zalo",
+                )
         except Exception as e:
-            logger.warning(f"[Webhook] Không thể push notification: {e}")
+            logger.warning(f"[Webhook] Không thể gửi Web Push Zalo: {e}")
 
 
 # ── ZaloOaConfig ViewSet ─────────────────────────────────────────────────────
@@ -614,6 +637,7 @@ class SocialLeadViewSet(viewsets.ModelViewSet):
         "messages": ["zalo.view", "crm.view_all", "crm.view_assigned"],
         "notes": ["zalo.view", "crm.view_all", "crm.view_assigned"],
         "assign": "zalo.view",
+        "mark_all_read": "zalo.view",
     }
 
     def get_queryset(self):
@@ -831,6 +855,25 @@ class SocialLeadViewSet(viewsets.ModelViewSet):
             {"error": "Không tìm thấy thông tin liên hệ nào trong lịch sử tin nhắn của hội thoại này."},
             status=status.HTTP_400_BAD_REQUEST
         )
+
+    @action(detail=False, methods=["post"], url_path="mark-all-read")
+    def mark_all_read(self, request):
+        """Đánh dấu tất cả hội thoại Zalo chưa đọc (trong phạm vi quyền) là đã đọc."""
+        user = request.user
+        if not (user.role and user.role.permissions.filter(code="zalo.view").exists()):
+            return Response(
+                {"detail": "Bạn không có quyền đánh dấu đã đọc hội thoại Zalo."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        qs = self.get_queryset().filter(has_unread_message=True)
+        oa_config_id = request.data.get("oa_config")
+        if oa_config_id and str(oa_config_id) != "all":
+            qs = qs.filter(oa_config_id=oa_config_id)
+        updated = qs.update(has_unread_message=False, unread_count=0)
+        return Response({
+            "detail": f"Đã đánh dấu {updated} hội thoại Zalo là đã đọc.",
+            "updated": updated,
+        })
 
     @action(detail=True, methods=["post"], url_path="assign")
     def assign(self, request, pk=None):

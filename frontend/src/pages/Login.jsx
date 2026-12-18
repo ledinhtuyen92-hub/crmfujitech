@@ -1,15 +1,18 @@
 import {
-  AppstoreOutlined,
   LockOutlined,
   SafetyCertificateOutlined,
   UserOutlined,
 } from '@ant-design/icons'
-import { Button, Col, Form, Input, Row, Space, Typography, message, theme } from 'antd'
+import { Button, Checkbox, Col, Form, Input, Row, Space, Typography, message, theme } from 'antd'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import authTechnology from '../assets/auth-technology.png'
 
 const { Paragraph, Text, Title } = Typography
+
+const STORAGE_REMEMBER_KEY = 'crm_remember_login'
+const STORAGE_WORKSPACE_KEY = 'crm_saved_workspace_id'
+const STORAGE_USERNAME_KEY = 'crm_saved_username'
 
 function Login() {
   const navigate = useNavigate()
@@ -17,13 +20,34 @@ function Login() {
   const { login } = useAuth()
   const [messageApi, contextHolder] = message.useMessage()
 
+  const isRemembered =
+    typeof window !== 'undefined' && localStorage.getItem(STORAGE_REMEMBER_KEY) === 'true'
+  const initialValues = {
+    workspace_id: isRemembered ? localStorage.getItem(STORAGE_WORKSPACE_KEY) || '' : '',
+    username: isRemembered ? localStorage.getItem(STORAGE_USERNAME_KEY) || '' : '',
+    remember: isRemembered,
+  }
+
   const handleSubmit = async (values) => {
     try {
+      const workspaceId = values.workspace_id?.trim() || ''
+      const username = values.username?.trim() || ''
       const loggedUser = await login(
-        values.workspace_id?.trim() || '',
-        values.username,
+        workspaceId,
+        username,
         values.password,
       )
+
+      if (values.remember) {
+        localStorage.setItem(STORAGE_REMEMBER_KEY, 'true')
+        localStorage.setItem(STORAGE_WORKSPACE_KEY, workspaceId)
+        localStorage.setItem(STORAGE_USERNAME_KEY, username)
+      } else {
+        localStorage.removeItem(STORAGE_REMEMBER_KEY)
+        localStorage.removeItem(STORAGE_WORKSPACE_KEY)
+        localStorage.removeItem(STORAGE_USERNAME_KEY)
+      }
+
       messageApi.success('Đăng nhập thành công!')
 
       // Redirect dựa theo role
@@ -160,6 +184,7 @@ function Login() {
               id="login-form"
               layout="vertical"
               requiredMark={false}
+              initialValues={initialValues}
               onFinish={handleSubmit}
             >
               {/* Workspace ID — không bắt buộc cho superadmin */}
@@ -204,6 +229,16 @@ function Login() {
                   placeholder="Nhập mật khẩu"
                   autoComplete="current-password"
                 />
+              </Form.Item>
+
+              <Form.Item
+                name="remember"
+                valuePropName="checked"
+                style={{ marginBottom: 18, marginTop: -6 }}
+              >
+                <Checkbox id="checkbox-remember-login">
+                  Ghi nhớ mã công ty &amp; tên đăng nhập
+                </Checkbox>
               </Form.Item>
 
               <Form.Item style={{ marginBottom: 22 }}>

@@ -38,6 +38,12 @@ class SimpleAiKnowledgeDocumentSerializer(serializers.ModelSerializer):
 
 class AiAgentSerializer(serializers.ModelSerializer):
     knowledge_docs = SimpleAiKnowledgeDocumentSerializer(many=True, read_only=True)
+    active_model = serializers.SerializerMethodField()
+
+    def get_active_model(self, obj):
+        from .services import get_agent_active_model
+        return get_agent_active_model(obj)
+
     class Meta:
         model = AiAgent
         fields = '__all__'

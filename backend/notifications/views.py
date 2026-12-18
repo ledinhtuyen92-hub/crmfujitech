@@ -209,8 +209,11 @@ def unread_count(request):
                     
         pending_delivery_count = qs_del.count()
 
+    from .webpush import get_user_app_badge_count
+
     return Response({
         "unread_count": count,
+        "app_badge_count": get_user_app_badge_count(request.user.id, min_badge=0),
         "pending_inventory_count": pending_inventory_count,
         "pending_approval_count": pending_approval_count,
         "pending_sales_count": pending_sales_count,
@@ -403,7 +406,23 @@ class InternalAnnouncementViewSet(viewsets.ModelViewSet):
                 )
             )
         if notifications_to_create:
-            Notification.objects.bulk_create(notifications_to_create)
+            created_notifs = Notification.objects.bulk_create(notifications_to_create)
+            from .utils import _broadcast_notification
+            from .webpush import send_web_push_to_users
+
+            for notif in created_notifs:
+                _broadcast_notification(notif)
+
+            recipient_ids = [u.id for u in target_users]
+            short_body = announcement.content[:120] + ("..." if len(announcement.content) > 120 else "")
+            send_web_push_to_users(
+                recipient_ids,
+                title=f"Thông báo nội bộ: {announcement.title}",
+                body=short_body,
+                url="/announcements",
+                tag=f"announcement-{announcement.id}",
+                category="announcements",
+            )
 
     def perform_update(self, serializer):
         priority = self.request.data.get("priority", "normal")
@@ -484,3 +503,216 @@ class InternalAnnouncementViewSet(viewsets.ModelViewSet):
             user=request.user
         )
         return Response({"status": "ok"})
+
+
+# ── Web Push API Endpoints (PWA / iOS Lock Screen Notifications) ─────────────
+
+def _format_push_server_error(exc: Exception) -> Response:
+    err_text = str(exc)
+    if "does not exist" in err_text or "no such table" in err_text:
+        return Response(
+            {
+                "detail": "Hệ thống chưa cập nhật bảng dữ liệu thông báo đẩy (chưa chạy lệnh migrate trên server)."
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+    if isinstance(exc, ImportError) or "pywebpush" in err_text or "py_vapid" in err_text:
+        return Response(
+            {
+                "detail": "Server chưa cài thư viện pywebpush trong container Python."
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+    return Response(
+        {"detail": f"Lỗi cấu hình thông báo đẩy trên server: {err_text}"},
+        status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([permissions.IsAuthenticated])
+def push_vapid_public_key(request):
+    """GET /api/notifications/push/vapid-public-key/"""
+    try:
+        from .webpush import get_vapid_credentials
+
+        pub_key, _, _ = get_vapid_credentials()
+        return Response({"public_key": pub_key})
+    except Exception as exc:
+        return _format_push_server_error(exc)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.IsAuthenticated])
+def push_status(request):
+    """GET /api/notifications/push/status/?endpoint=..."""
+    try:
+        from .models import PushSubscription, WebPushPreference
+
+        endpoint = request.query_params.get("endpoint", "").strip()
+        qs = PushSubscription.objects.filter(user=request.user, is_active=True)
+        device_count = qs.count()
+        subscribed = qs.filter(endpoint=endpoint).exists() if endpoint else device_count > 0
+        preferences = WebPushPreference.get_normalized_for_user(request.user)
+        return Response({
+            "subscribed": subscribed,
+            "device_count": device_count,
+            "preferences": preferences,
+        })
+    except Exception as exc:
+        return _format_push_server_error(exc)
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([permissions.IsAuthenticated])
+def push_preferences(request):
+    """GET / PATCH /api/notifications/push/preferences/ — Tùy chọn loại thông báo đẩy của người dùng."""
+    try:
+        from .models import PUSH_CATEGORY_DEFAULTS, WebPushPreference
+
+        if request.method == "GET":
+            return Response({"preferences": WebPushPreference.get_normalized_for_user(request.user)})
+
+        incoming = request.data.get("preferences", request.data)
+        if not isinstance(incoming, dict):
+            return Response(
+                {"detail": "Dữ liệu tùy chọn thông báo không hợp lệ."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        pref, _ = WebPushPreference.objects.get_or_create(
+            user=request.user,
+            defaults={"categories": dict(PUSH_CATEGORY_DEFAULTS)},
+        )
+        current = WebPushPreference.get_normalized_for_user(request.user)
+        for key in PUSH_CATEGORY_DEFAULTS:
+            if key in incoming:
+                current[key] = bool(incoming[key])
+        pref.categories = current
+        pref.save(update_fields=["categories", "updated_at"])
+        return Response({
+            "detail": "Đã lưu tùy chọn thông báo đẩy.",
+            "preferences": current,
+        })
+    except Exception as exc:
+        return _format_push_server_error(exc)
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def push_subscribe(request):
+    """POST /api/notifications/push/subscribe/"""
+    try:
+        from .models import PushSubscription
+
+        endpoint = (request.data.get("endpoint") or "").strip()
+        keys = request.data.get("keys") or {}
+        p256dh = (keys.get("p256dh") or "").strip()
+        auth = (keys.get("auth") or "").strip()
+        device_label = (request.data.get("device_label") or "")[:120].strip()
+        user_agent = (request.META.get("HTTP_USER_AGENT") or "")[:500]
+
+        if not endpoint or not p256dh or not auth:
+            return Response(
+                {"detail": "Thiếu thông tin đăng ký Push (endpoint, p256dh, auth)."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        sub, _ = PushSubscription.objects.update_or_create(
+            endpoint=endpoint,
+            defaults={
+                "user": request.user,
+                "company": request.user.company,
+                "p256dh": p256dh,
+                "auth": auth,
+                "user_agent": user_agent,
+                "device_label": device_label or "Trình duyệt / PWA",
+                "is_active": True,
+            },
+        )
+        return Response(
+            {
+                "detail": "Đã bật thông báo đẩy cho thiết bị này.",
+                "id": sub.id,
+                "device_count": PushSubscription.objects.filter(user=request.user, is_active=True).count(),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+    except Exception as exc:
+        return _format_push_server_error(exc)
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def push_unsubscribe(request):
+    """POST /api/notifications/push/unsubscribe/"""
+    try:
+        from .models import PushSubscription
+
+        endpoint = (request.data.get("endpoint") or "").strip()
+        unsubscribe_all = bool(request.data.get("all"))
+
+        qs = PushSubscription.objects.filter(user=request.user)
+        if unsubscribe_all:
+            deleted_count, _ = qs.delete()
+        elif endpoint:
+            deleted_count, _ = qs.filter(endpoint=endpoint).delete()
+        else:
+            deleted_count = 0
+
+        return Response(
+            {
+                "detail": "Đã tắt thông báo đẩy trên thiết bị.",
+                "deleted": deleted_count,
+                "device_count": PushSubscription.objects.filter(user=request.user, is_active=True).count(),
+            }
+        )
+    except Exception as exc:
+        return _format_push_server_error(exc)
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def push_test(request):
+    """POST /api/notifications/push/test/ — Gửi thử thông báo đẩy tới thiết bị của user."""
+    try:
+        from .webpush import send_web_push_sync
+
+        result = send_web_push_sync(
+            user_ids=[request.user.id],
+            title="Fujitech Hub CRM — Thử thông báo",
+            body="Thông báo đẩy đang hoạt động bình thường trên thiết bị này!",
+            url="/dashboard",
+            tag="crm-push-test",
+        )
+        if result.get("sent", 0) == 0:
+            err_list = result.get("errors") or []
+            reason = err_list[0] if err_list else "Thiết bị chưa đăng ký hoặc token push đã hết hạn (hãy bấm Tắt rồi Bật lại thông báo)."
+            return Response(
+                {
+                    "detail": f"Không gửi được thông báo thử: {reason}",
+                    "result": result,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response({"detail": f"Đã gửi thông báo thử tới {result['sent']} thiết bị.", "result": result})
+    except Exception as exc:
+        return _format_push_server_error(exc)
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def push_clear_badge(request):
+    """POST /api/notifications/push/clear-badge/ — Đánh dấu tất cả đã đọc để xóa số badge trên icon."""
+    try:
+        from .webpush import clear_user_app_badge_unread, get_user_app_badge_count
+
+        stats = clear_user_app_badge_unread(request.user.id)
+        remaining = get_user_app_badge_count(request.user.id, min_badge=0)
+        return Response({
+            "detail": "Đã đánh dấu tất cả là đã đọc và đặt lại số thông báo trên biểu tượng.",
+            "cleared": stats,
+            "app_badge_count": remaining,
+        })
+    except Exception as exc:
+        return _format_push_server_error(exc)

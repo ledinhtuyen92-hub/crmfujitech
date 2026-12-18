@@ -454,7 +454,19 @@ export default function AiAgentSettings() {
   const columns = [
     { title: 'Tên Trợ lý AI', dataIndex: 'name', key: 'name', render: (t) => <Text strong><RobotOutlined /> {t}</Text> },
     { title: 'Nền tảng', dataIndex: 'provider', key: 'provider', render: (t) => <Tag color='purple'>{t?.toUpperCase()}</Tag> },
-    { title: 'Mô hình', dataIndex: 'model_name', key: 'model_name', render: (t) => <Tag color='blue'>{t}</Tag> },
+    {
+      title: 'Mô hình',
+      dataIndex: 'model_name',
+      key: 'model_name',
+      render: (t, record) => (
+        <Space size={4} wrap>
+          <Tag color='blue'>{t}</Tag>
+          {record.active_model && record.active_model !== t && (
+            <Tag color='green'>Đang chạy: {record.active_model}</Tag>
+          )}
+        </Space>
+      ),
+    },
     { title: 'Giọng đọc (TTS)', key: 'tts', render: (_, r) => (
       <Space direction="vertical" size={2}>
         <Space size={4}>
@@ -555,6 +567,9 @@ export default function AiAgentSettings() {
                 <div style={{ marginBottom: 4 }}>
                   <Text type="secondary" style={{ fontSize: 13 }}>Mô hình: </Text>
                   <Tag color='blue'>{item.model_name}</Tag>
+                  {item.active_model && item.active_model !== item.model_name && (
+                    <Tag color='green'>Đang chạy: {item.active_model}</Tag>
+                  )}
                 </div>
                 <div style={{ marginBottom: 12 }}>
                   <Text type="secondary" style={{ fontSize: 13 }}>Giọng đọc: </Text>
@@ -930,9 +945,9 @@ export default function AiAgentSettings() {
                                 <Select.Option value='o1'>O1 (Siêu trí tuệ)</Select.Option>
                               </>)}
                               {provider === 'gemini' && (<>
-                                <Select.Option value='gemini-flash-lite-latest'>Gemini Flash Lite (Siêu nhẹ)</Select.Option>
-                                <Select.Option value='gemini-flash-latest'>Gemini Flash Latest (Khuyên dùng)</Select.Option>
-                                <Select.Option value='gemini-pro-latest'>Gemini Pro Latest (Thông minh nhất)</Select.Option>
+                                <Select.Option value='gemini-flash-lite-latest'>Gemini Flash Lite Latest (Tự động bản siêu nhẹ)</Select.Option>
+                                <Select.Option value='gemini-flash-latest'>Gemini Flash Latest (Tự động chọn bản tối ưu)</Select.Option>
+                                <Select.Option value='gemini-pro-latest'>Gemini Pro Latest (Tự động bản thông minh nhất)</Select.Option>
                               </>)}
                               {provider === 'anthropic' && (<>
                                 <Select.Option value='claude-3-5-haiku-20241022'>Claude 3.5 Haiku (Nhanh, Rẻ)</Select.Option>
@@ -949,6 +964,15 @@ export default function AiAgentSettings() {
               </Form.Item>
             </Col>
           </Row>
+
+          {editingAgent?.active_model && (
+            <div style={{ marginTop: -8, marginBottom: 12 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                Mô hình thực tế hệ thống đang sử dụng gần nhất:{' '}
+                <Tag color="green" style={{ marginLeft: 4 }}>{editingAgent.active_model}</Tag>
+              </Text>
+            </div>
+          )}
 
           {fetchedModels.length > 0 && (
             <div style={{ marginTop: -15, marginBottom: 15 }}>

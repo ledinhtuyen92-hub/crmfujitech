@@ -63,8 +63,14 @@ import {
   DesktopOutlined,
   ExperimentOutlined,
   PictureOutlined,
+  MobileOutlined,
 } from '@ant-design/icons'
 import { useAuth } from '../contexts/AuthContext'
+import { useChat } from '../contexts/ChatContext'
+import FloatingChatWidget from './chat/FloatingChatWidget'
+import ErrorBoundary from './common/ErrorBoundary'
+import WebPushModal from './common/WebPushModal'
+import { getWebPushStatus, registerServiceWorker, syncAppBadge } from '../utils/webPush'
 
 const { Header, Sider, Content } = Layout
 const { Text, Title } = Typography
@@ -81,9 +87,11 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
   const [headerCollapsed, setHeaderCollapsed] = useState(false)
   
   const { user, logout, isSuperAdmin, isCompanyAdmin, hasPermission, maintenanceMode, isModuleActive } = useAuth()
+  const { totalUnreadCount = 0 } = useChat() || {}
 
   // ── Thông báo ──────────────────────────────────────────────────
   const [unreadCount, setUnreadCount] = useState(0)
+  const [appBadgeCount, setAppBadgeCount] = useState(null)
   const [pendingInventoryCount, setPendingInventoryCount] = useState(0)
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0)
   const [pendingSalesCount, setPendingSalesCount] = useState(0)
@@ -93,6 +101,20 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
   const [unreadAnnouncementsCount, setUnreadAnnouncementsCount] = useState(0)
   const [notifications, setNotifications] = useState([])
   const [notifVisible, setNotifVisible] = useState(false)
+  const [pushModalOpen, setPushModalOpen] = useState(false)
+  const [pushStatus, setPushStatus] = useState(null)
+
+  React.useEffect(() => {
+    if (!user) return
+    registerServiceWorker().catch(() => {})
+    getWebPushStatus().then((st) => setPushStatus(st)).catch(() => {})
+  }, [user])
+
+  React.useEffect(() => {
+    if (!user) return
+    const nextBadge = typeof appBadgeCount === 'number' ? appBadgeCount : (unreadCount || 0) + (totalUnreadCount || 0)
+    syncAppBadge(nextBadge)
+  }, [user, appBadgeCount, unreadCount, totalUnreadCount])
 
   React.useEffect(() => {
     if (!user) return
@@ -100,6 +122,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
     const fetchCounts = () => {
       api.get('/notifications/unread-count/').then(res => {
         setUnreadCount(res.data.unread_count || 0)
+        setAppBadgeCount(typeof res.data.app_badge_count === 'number' ? res.data.app_badge_count : null)
         setPendingInventoryCount(res.data.pending_inventory_count || 0)
         setPendingApprovalCount(res.data.pending_approval_count || 0)
         setPendingSalesCount(res.data.pending_sales_count || 0)
@@ -214,6 +237,11 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           key: '/warranty',
           icon: <SafetyCertificateOutlined />,
           label: <Link to="/warranty">Bảo hành</Link>,
+        }] : []),
+        ...(isModuleActive('chat') && hasPermission('chat.view') ? [{
+          key: '/internal-chat',
+          icon: <MessageOutlined style={{ color: '#0284c7' }} />,
+          label: <Link to="/internal-chat">Chat nội bộ {totalUnreadCount > 0 && <Badge count={totalUnreadCount} style={{ marginLeft: 8 }} />}</Link>,
         }] : []),
         ...(isModuleActive('zalo') && (hasPermission('zalo.view') || hasPermission('zalo.config') || hasPermission('zalo.manage_templates') || hasPermission('zalo.campaigns')) ? [{
           key: 'zalo-group',
@@ -452,6 +480,11 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
       icon: <KeyOutlined />,
       label: 'Đổi mật khẩu',
     },
+    {
+      key: 'push-notifications',
+      icon: <MobileOutlined />,
+      label: 'Thông báo đẩy (Mobile/PWA)',
+    },
     { type: 'divider' },
     {
       key: 'logout',
@@ -466,6 +499,9 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
     if (key === 'change-password') {
       setPasswordModalOpen(true)
       passwordForm.resetFields()
+    }
+    if (key === 'push-notifications') {
+      setPushModalOpen(true)
     }
   }
 
@@ -622,7 +658,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           closable={false}
           onClose={() => setDrawerVisible(false)}
           open={drawerVisible}
-          styles={{ body: { padding: 0, background: 'radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.15) 0%, transparent 60%), linear-gradient(180deg, #0f172a 0%, #020617 100%)' } }}
+          styles={{ body: { padding: 0, paddingTop: 'env(safe-area-inset-top, 0px)', background: 'radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.15) 0%, transparent 60%), linear-gradient(180deg, #0f172a 0%, #020617 100%)' } }}
           width={260}
         >
           {siderContent}
@@ -688,68 +724,56 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
       )}
 
       {/* ── Main content area (offset by sider width) ────────────── */}
-      <Layout style={{ minWidth: 0, background: token.colorBgLayout, marginLeft: isMobile ? 0 : (collapsed ? 80 : 270), transition: 'all 0.2s', position: 'relative' }}>
-        
-        {/* Toggle Header Button */}
-        {true && (
-          <div
-            onClick={() => setHeaderCollapsed(!headerCollapsed)}
-            style={{
-              position: 'fixed',
-              top: headerCollapsed ? 0 : (isMobile ? 70 : 80),
-              right: 24,
-              zIndex: 101,
-              width: 32,
-              height: 16,
-              background: token.colorBgContainer,
-              border: '1px solid #e2e8f0',
-              borderTop: 'none',
-              borderRadius: '0 0 6px 6px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              color: '#64748b',
-              transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.color = '#2563eb'
-              e.currentTarget.style.background = '#f8fafc'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.color = '#64748b'
-              e.currentTarget.style.background = token.colorBgContainer
-            }}
-          >
-            {headerCollapsed ? <DownOutlined style={{ fontSize: 10, fontWeight: 900 }} /> : <UpOutlined style={{ fontSize: 10, fontWeight: 900 }} />}
-          </div>
-        )}
-
-        <Header
+      <Layout
+        style={{
+          minWidth: 0,
+          height: '100dvh',
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+          background: token.colorBgLayout,
+          marginLeft: isMobile ? 0 : (collapsed ? 80 : 270),
+          transition: 'all 0.2s',
+          position: 'relative',
+        }}
+      >
+        <div
           style={{
-            height: headerCollapsed ? 0 : (isMobile ? 'auto' : 80),
-            minHeight: headerCollapsed ? 0 : (isMobile ? 70 : 80),
-            lineHeight: 'normal',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: isDarkMode
-              ? '#1e293b'
-              : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
-            boxShadow: isDarkMode
-              ? '0 4px 18px rgba(0, 0, 0, 0.28)'
-              : '0 4px 18px rgba(15, 23, 42, 0.08)',
-            padding: isMobile ? '12px 16px' : '0 24px',
-            position: 'sticky',
-            top: 0,
-            zIndex: 10,
+            position: 'relative',
             flexShrink: 0,
-            overflow: 'hidden',
-            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-            opacity: headerCollapsed ? 0 : 1,
-            visibility: headerCollapsed ? 'hidden' : 'visible'
+            zIndex: 101,
+            paddingTop: 'env(safe-area-inset-top, 0px)',
+            background: headerCollapsed
+              ? token.colorBgLayout
+              : (isDarkMode ? '#1e293b' : '#f0f9ff'),
           }}
         >
+          <Header
+            style={{
+              height: headerCollapsed ? 0 : (isMobile ? 'auto' : 80),
+              minHeight: headerCollapsed ? 0 : (isMobile ? 70 : 80),
+              lineHeight: 'normal',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: isDarkMode
+                ? '#1e293b'
+                : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
+              boxShadow: headerCollapsed
+                ? 'none'
+                : (isDarkMode
+                  ? '0 4px 18px rgba(0, 0, 0, 0.28)'
+                  : '0 4px 18px rgba(15, 23, 42, 0.08)'),
+              padding: headerCollapsed ? 0 : (isMobile ? '12px 16px' : '0 24px'),
+              position: 'relative',
+              zIndex: 10,
+              flexShrink: 0,
+              overflow: 'hidden',
+              transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+              opacity: headerCollapsed ? 0 : 1,
+              visibility: headerCollapsed ? 'hidden' : 'visible',
+            }}
+          >
           <div
             style={{
               display: 'flex',
@@ -842,13 +866,40 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             <Popover
               content={
                 <div style={{ width: isMobile ? '85vw' : 320, maxWidth: 350, maxHeight: '70vh', overflowY: 'auto', overflowX: 'hidden' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                     <Text strong>Thông báo</Text>
                     {notifications.length > 0 && (
                       <Button type="link" size="small" onClick={handleMarkAllRead} style={{ padding: 0 }}>
                         Đánh dấu tất cả đã đọc
                       </Button>
                     )}
+                  </div>
+                  <div
+                    onClick={() => {
+                      setNotifVisible(false)
+                      setPushModalOpen(true)
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '8px 10px',
+                      marginBottom: 10,
+                      borderRadius: 8,
+                      background: pushStatus?.subscribed ? '#f0fdf4' : '#eff6ff',
+                      border: pushStatus?.subscribed ? '1px solid #bbf7d0' : '1px solid #bfdbfe',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Space size={8}>
+                      <MobileOutlined style={{ color: pushStatus?.subscribed ? '#16a34a' : '#2563eb' }} />
+                      <Text style={{ fontSize: 12, fontWeight: 600, color: pushStatus?.subscribed ? '#15803d' : '#1d4ed8' }}>
+                        {pushStatus?.subscribed
+                          ? 'Đã bật thông báo đẩy màn hình'
+                          : 'Bật thông báo ra màn hình điện thoại'}
+                      </Text>
+                    </Space>
+                    <RightOutlined style={{ fontSize: 11, color: '#64748b' }} />
                   </div>
                   {notifications.length === 0 ? (
                     <Text type="secondary" style={{ display: 'block', textAlign: 'center', padding: '20px 0' }}>
@@ -951,12 +1002,50 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           </Space>
         </Header>
 
+          {/* Toggle Header Button — luôn bám sát mép dưới Header và không bị che bởi tai thỏ iPhone */}
+          <div
+            onClick={() => setHeaderCollapsed(!headerCollapsed)}
+            role="button"
+            aria-label={headerCollapsed ? 'Hiện thanh tiêu đề' : 'Thu gọn thanh tiêu đề'}
+            style={{
+              position: 'absolute',
+              top: '100%',
+              right: isMobile ? 16 : 24,
+              zIndex: 102,
+              width: isMobile ? 42 : 34,
+              height: isMobile ? 22 : 16,
+              background: token.colorBgContainer,
+              border: '1px solid #cbd5e1',
+              borderTop: 'none',
+              borderRadius: '0 0 8px 8px',
+              boxShadow: '0 3px 8px rgba(15, 23, 42, 0.14)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              color: '#64748b',
+              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = '#2563eb'
+              e.currentTarget.style.background = '#f8fafc'
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = '#64748b'
+              e.currentTarget.style.background = token.colorBgContainer
+            }}
+          >
+            {headerCollapsed ? <DownOutlined style={{ fontSize: 11, fontWeight: 900 }} /> : <UpOutlined style={{ fontSize: 11, fontWeight: 900 }} />}
+          </div>
+        </div>
+
         <Content
           id="main-content-scroll"
           style={{
             margin: '0',
             padding: location.pathname.includes('/inbox') ? 0 : '24px',
-            height: headerCollapsed ? '100dvh' : 'calc(100dvh - 80px)',
+            flex: 1,
+            minHeight: 0,
             display: 'flex',
             flexDirection: 'column',
             width: '100%',
@@ -979,6 +1068,11 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           {children}
         </Content>
       </Layout>
+
+      {/* Widget Chat Nội Bộ nổi (Floating) toàn hệ thống */}
+      <ErrorBoundary fallback={null}>
+        <FloatingChatWidget />
+      </ErrorBoundary>
 
       {/* Modal Đổi Mật Khẩu */}
       <Modal
@@ -1035,6 +1129,14 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           </div>
         </Form>
       </Modal>
+
+      {/* Modal Cài đặt Thông báo Đẩy (Web Push / PWA) */}
+      <WebPushModal
+        open={pushModalOpen}
+        onClose={() => setPushModalOpen(false)}
+        isMobile={isMobile}
+        onStatusChange={setPushStatus}
+      />
     </Layout>
   )
 }

@@ -199,3 +199,135 @@ class AnnouncementRead(models.Model):
 
     def __str__(self):
         return f"{self.user.full_name} read {self.announcement.title}"
+
+
+class WebPushConfig(models.Model):
+    """Cấu hình khóa VAPID dùng cho Web Push API (Singleton pk=1)."""
+
+    public_key = models.TextField(verbose_name="VAPID Public Key")
+    private_key = models.TextField(verbose_name="VAPID Private Key (PEM)")
+    claims_email = models.CharField(
+        max_length=255,
+        default="mailto:contact@fujitechgroup.com",
+        verbose_name="VAPID Claims Subject",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Cấu hình Web Push (VAPID)"
+        verbose_name_plural = "Cấu hình Web Push (VAPID)"
+
+    @classmethod
+    def get_or_generate(cls):
+        obj = cls.objects.filter(pk=1).first()
+        if obj and obj.public_key and obj.private_key:
+            return obj
+
+        import base64
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        private_key_obj = ec.generate_private_key(ec.SECP256R1())
+        raw_pub = private_key_obj.public_key().public_bytes(
+            serialization.Encoding.X962,
+            serialization.PublicFormat.UncompressedPoint,
+        )
+        pub_b64 = base64.urlsafe_b64encode(raw_pub).rstrip(b"=").decode("utf-8")
+        priv_pem = private_key_obj.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode("utf-8")
+
+        obj, _ = cls.objects.update_or_create(
+            pk=1,
+            defaults={
+                "public_key": pub_b64,
+                "private_key": priv_pem,
+                "claims_email": "mailto:contact@fujitechgroup.com",
+            },
+        )
+        return obj
+
+
+class PushSubscription(models.Model):
+    """Lưu thông tin đăng ký Web Push (iOS PWA, Android, Desktop) của từng nhân viên."""
+
+    user = models.ForeignKey(
+        "users.User",
+        on_delete=models.CASCADE,
+        related_name="push_subscriptions",
+        verbose_name="Người dùng",
+    )
+    company = models.ForeignKey(
+        "users.Company",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="push_subscriptions",
+        verbose_name="Công ty",
+    )
+    endpoint = models.TextField(unique=True, verbose_name="Push Endpoint")
+    p256dh = models.CharField(max_length=255, verbose_name="Khóa công khai P256DH")
+    auth = models.CharField(max_length=255, verbose_name="Auth Secret")
+    user_agent = models.CharField(max_length=500, blank=True, verbose_name="User Agent")
+    device_label = models.CharField(max_length=120, blank=True, verbose_name="Tên thiết bị")
+    is_active = models.BooleanField(default=True, db_index=True, verbose_name="Đang hoạt động")
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Đăng ký Web Push"
+        verbose_name_plural = "Đăng ký Web Push"
+        ordering = ["-updated_at"]
+        indexes = [
+            models.Index(fields=["user", "is_active"]),
+        ]
+
+    def __str__(self):
+        return f"{self.user.full_name or self.user.username} - {self.device_label or 'Device'}"
+
+
+PUSH_CATEGORY_DEFAULTS = {
+    "orders": True,
+    "crm": True,
+    "announcements": True,
+    "chat": True,
+    "zalo": True,
+    "facebook": True,
+}
+
+
+class WebPushPreference(models.Model):
+    """Tùy chọn các loại thông báo đẩy ra màn hình thiết bị cho từng nhân viên."""
+
+    user = models.OneToOneField(
+        "users.User",
+        on_delete=models.CASCADE,
+        related_name="web_push_preference",
+        verbose_name="Người dùng",
+    )
+    categories = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name="Danh mục bật thông báo đẩy",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Tùy chọn thông báo đẩy"
+        verbose_name_plural = "Tùy chọn thông báo đẩy"
+
+    @classmethod
+    def get_normalized_for_user(cls, user) -> dict[str, bool]:
+        pref = cls.objects.filter(user=user).first()
+        merged = dict(PUSH_CATEGORY_DEFAULTS)
+        if pref and isinstance(pref.categories, dict):
+            for key in PUSH_CATEGORY_DEFAULTS:
+                if key in pref.categories:
+                    merged[key] = bool(pref.categories[key])
+        return merged
+
+    def __str__(self):
+        return f"Push preferences for {self.user.username}"

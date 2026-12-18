@@ -1,4 +1,5 @@
 import {
+  CheckCircleOutlined,
   ClockCircleOutlined,
   DeleteOutlined,
   DownloadOutlined,
@@ -694,6 +695,8 @@ export default function FacebookInboxPage() {
     }
   }
 
+  const [markingAllRead, setMarkingAllRead] = useState(false)
+
   const handleToggleGlobalAi = async (pageId, checked) => {
     try {
       await api.patch(`/facebook/pages/${pageId}/`, { is_ai_active: checked })
@@ -701,6 +704,30 @@ export default function FacebookInboxPage() {
       message.success(`Đã ${checked ? 'Bật' : 'Tắt'} AI toàn cục cho trang!`)
     } catch {
       message.error('Không thể thay đổi trạng thái AI toàn cục')
+    }
+  }
+
+  const handleMarkAllRead = async () => {
+    setMarkingAllRead(true)
+    try {
+      const payload = {}
+      if (selectedPage && selectedPage !== 'all') {
+        payload.page_config = selectedPage
+      }
+      const { data } = await api.post('/facebook/leads/mark-all-read/', payload)
+      setLeads(prev => prev.map(item => (
+        !payload.page_config || String(item.page_config) === String(payload.page_config)
+          ? { ...item, has_unread_message: false, unread_count: 0 }
+          : item
+      )))
+      fetchLeads(hasUnreadOnly ? false : true)
+      window.dispatchEvent(new Event('refresh-notifications'))
+      message.success(data?.detail || 'Đã đánh dấu tất cả hội thoại Facebook là đã đọc.')
+    } catch (err) {
+      const detail = err?.response?.data?.detail || 'Không thể đánh dấu tất cả là đã đọc.'
+      message.error(detail)
+    } finally {
+      setMarkingAllRead(false)
     }
   }
 
@@ -730,8 +757,10 @@ export default function FacebookInboxPage() {
   }, [selectedPage, hasPhoneOnly, phoneFilterMode, statusFilter, hasUnreadOnly, isArchivedOnly, replyFilter, sortBy, isStarredOnly, tagFilter, assignedToFilter, search])
 
   useEffect(() => {
-    if (location.state?.selectedLeadId) {
-      api.get(`/facebook/leads/${location.state.selectedLeadId}/`)
+    const queryLeadId = new URLSearchParams(location.search).get('lead')
+    const targetLeadId = location.state?.selectedLeadId || queryLeadId
+    if (targetLeadId) {
+      api.get(`/facebook/leads/${targetLeadId}/`)
         .then(res => {
           if (res.data) {
             setSelectedLead(res.data)
@@ -742,7 +771,7 @@ export default function FacebookInboxPage() {
           message.error('Bạn không có quyền hoặc hội thoại không tồn tại!')
         })
     }
-  }, [location.state?.selectedLeadId])
+  }, [location.state?.selectedLeadId, location.search])
 
   useEffect(() => {
     if (selectedLead?.id) {
@@ -1503,6 +1532,22 @@ export default function FacebookInboxPage() {
               </Button>
             </>
           )}
+          <Popconfirm
+            title="Đánh dấu tất cả hội thoại chưa đọc là đã đọc?"
+            description={selectedPage && selectedPage !== 'all' ? 'Áp dụng cho Fanpage đang lọc.' : 'Áp dụng cho tất cả Fanpage trong phạm vi quyền của bạn.'}
+            okText="Đồng ý"
+            cancelText="Hủy"
+            onConfirm={handleMarkAllRead}
+          >
+            <Button
+              size="small"
+              icon={<CheckCircleOutlined />}
+              loading={markingAllRead}
+              title="Đánh dấu tất cả đã đọc"
+            >
+              Đọc hết
+            </Button>
+          </Popconfirm>
           <Button size="small" icon={<ReloadOutlined />} onClick={() => fetchLeads()} title="Làm mới" />
         </div>
       </div>
