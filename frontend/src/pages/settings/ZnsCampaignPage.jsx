@@ -496,9 +496,9 @@ export default function ZnsCampaignPage() {
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div style={{ padding: 24, width: '100%', overflowX: 'hidden' }}>
+    <div style={{ width: '100%', overflowX: 'hidden' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div>
           <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
             <RocketOutlined style={{ color: '#2563eb' }} />
@@ -508,7 +508,7 @@ export default function ZnsCampaignPage() {
             Tạo và quản lý các chiến dịch gửi tin nhắn ZNS tự động
           </Text>
         </div>
-        <Space>
+        <Space wrap>
           <Button icon={<BookOutlined />} onClick={() => setCheatSheetOpen(true)}>📋 Danh mục biến mapping</Button>
           <Button icon={<ReloadOutlined />} onClick={fetchCampaigns} loading={loading}>Làm mới</Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}

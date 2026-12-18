@@ -35,7 +35,7 @@ const getSafeUrl = (urlStr) => {
 
 const Announcements = () => {
     const { hasPermission, isSuperAdmin, isCompanyAdmin, checkMaintenance } = useAuth();
-    const { isMobile, padding } = useResponsive();
+    const { isMobile } = useResponsive();
     const canCreate = hasPermission('notifications.create_announcements') || isSuperAdmin || isCompanyAdmin;
     const canDelete = hasPermission('notifications.delete_announcements') || isSuperAdmin || isCompanyAdmin;
 
@@ -339,7 +339,7 @@ const Announcements = () => {
     };
 
     return (
-        <div style={{ padding, width: '100%', minWidth: 0 }}>
+        <div style={{ width: '100%', minWidth: 0 }}>
             <Row justify="space-between" align="top" gutter={[16, 16]} style={{ marginBottom: 16 }}>
                 <Col xs={24} md={12}>
                     <Space direction="vertical" size={2}>

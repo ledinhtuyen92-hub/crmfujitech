@@ -1129,7 +1129,7 @@ export default function InternalChat() {
         </div>
 
         {/* Input Bar */}
-        <div style={{ padding: '12px 20px', borderTop: '1px solid #e2e8f0', background: '#ffffff' }}>
+        <div style={{ padding: isMobile ? '10px 12px calc(10px + env(safe-area-inset-bottom, 0px))' : '12px 20px', borderTop: '1px solid #e2e8f0', background: '#ffffff' }}>
           <TextArea
             placeholder="Nhập nội dung tin nhắn... (Enter để gửi, Shift+Enter xuống dòng, dán ảnh Ctrl+V)"
             value={inputContent}
@@ -1149,13 +1149,14 @@ export default function InternalChat() {
           />
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-            <Space size={8}>
+            <Space size={isMobile ? 6 : 8}>
               <Button
+                size={isMobile ? 'small' : 'middle'}
                 icon={<PaperClipOutlined />}
                 onClick={() => fileInputRef.current?.click()}
                 title="Gửi tệp tin / Hình ảnh"
               >
-                Gửi file / ảnh
+                {isMobile ? 'Ảnh/File' : 'Gửi file / ảnh'}
               </Button>
               <input
                 type="file"
@@ -1169,6 +1170,7 @@ export default function InternalChat() {
               />
 
               <Button
+                size={isMobile ? 'small' : 'middle'}
                 icon={<TagOutlined style={{ color: '#d97706' }} />}
                 onClick={() => {
                   setDocSearchKeyword('')
@@ -1177,18 +1179,19 @@ export default function InternalChat() {
                 }}
                 title="Gắn thẻ chứng từ CRM (Đơn hàng, Báo giá, Khách hàng)"
               >
-                Gắn thẻ chứng từ
+                {isMobile ? 'Chứng từ' : 'Gắn thẻ chứng từ'}
               </Button>
             </Space>
 
             <Button
               type="primary"
+              size={isMobile ? 'small' : 'middle'}
               icon={<SendOutlined />}
               disabled={!inputContent.trim()}
               onClick={handleSend}
               style={{ background: '#2563eb', borderRadius: 6, fontWeight: 600 }}
             >
-              Gửi tin nhắn
+              {isMobile ? 'Gửi' : 'Gửi tin nhắn'}
             </Button>
           </div>
         </div>
@@ -1199,10 +1202,10 @@ export default function InternalChat() {
   return (
     <div
       style={{
-        height: 'calc(100vh - 110px)',
-        borderRadius: 12,
+        height: isMobile ? '100%' : 'calc(100vh - 110px)',
+        borderRadius: isMobile ? 0 : 12,
         overflow: 'hidden',
-        border: '1px solid #e2e8f0',
+        border: isMobile ? 'none' : '1px solid #e2e8f0',
         background: '#ffffff',
       }}
     >

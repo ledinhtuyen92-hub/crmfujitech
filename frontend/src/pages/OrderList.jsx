@@ -4321,8 +4321,8 @@ export default function OrderList() {
       {contextHolder}
 
       {/* ── Page Header & Stats ────────────────────────────────────────── */}
-      <Row justify="space-between" align="middle" style={{ marginBottom: 24 }}>
-        <Col>
+      <Row justify="space-between" align="middle" gutter={[12, 12]} style={{ marginBottom: isMobile ? 14 : 24 }}>
+        <Col xs={24} md={12}>
           <Title level={3} style={{ margin: 0, fontWeight: 800 }}>
             <FileDoneOutlined style={{ color: '#10b981', marginRight: 10 }} />
             Quản lý Đơn hàng
@@ -4331,8 +4331,8 @@ export default function OrderList() {
             Điều phối đơn hàng, xét duyệt tự động kích hoạt xuất kho và phát lệnh sản xuất.
           </Text>
         </Col>
-        <Col>
-          <Space>
+        <Col xs={24} md={12} style={{ textAlign: isMobile ? 'left' : 'right' }}>
+          <Space wrap style={{ justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
             <Popover 
               placement="bottomRight" 
               title="Tùy chỉnh cột hiển thị" 
@@ -4369,7 +4369,7 @@ export default function OrderList() {
               <Button 
                 onClick={() => setGlobalColumnModalVisible(true)} 
                 icon={<SettingOutlined />} 
-                style={{ borderRadius: 10, height: 40, marginLeft: 8 }} 
+                style={{ borderRadius: 10, height: 40 }} 
                 title="Cấu hình cột hiển thị (Toàn Công ty)"
               />
             )}
@@ -4512,7 +4512,7 @@ export default function OrderList() {
 
       {/* ── Pending Orders Notification ───────────────────────────────── */}
       {(stats.global_pending || 0) > 0 && (
-        <div style={{ marginBottom: 16, padding: '16px 20px', background: 'linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)', borderRadius: 12, border: '1px solid #fecdd3', display: 'flex', alignItems: 'center', justifyContent: 'space-between', boxShadow: '0 4px 12px rgba(225, 29, 72, 0.1)' }}>
+        <div style={{ marginBottom: 16, padding: isMobile ? '12px 14px' : '16px 20px', background: 'linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)', borderRadius: 12, border: '1px solid #fecdd3', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, boxShadow: '0 4px 12px rgba(225, 29, 72, 0.1)' }}>
           <Space size={16}>
             <div style={{ background: '#f43f5e', borderRadius: '50%', width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px rgba(244, 63, 94, 0.3)' }}>
               <AlertOutlined style={{ color: '#fff', fontSize: 20 }} />

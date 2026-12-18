@@ -154,7 +154,7 @@ const employeeStatsColumns = [
 
 function Dashboard() {
   const { token } = theme.useToken()
-  const { isMobile, padding } = useResponsive()
+  const { isMobile } = useResponsive()
   const { isSuperAdmin, hasPermission, isCompanyAdmin } = useAuth()
   const canViewRevenue = isCompanyAdmin || hasPermission('dashboard.view_revenue') || hasPermission('reports.view_all')
   const canViewDebt = canViewRevenue || hasPermission('orders.view_all')
@@ -332,7 +332,7 @@ function Dashboard() {
   ]
 
   return (
-    <div style={{ padding, width: '100%', minWidth: 0 }}>
+    <div style={{ width: '100%', minWidth: 0 }}>
       {contextHolder}
       <Row justify="space-between" align="top" gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={24} md={12}>

@@ -287,10 +287,10 @@ export default function CompanyGeneralSettings() {
     null
 
   return (
-    <div style={{ padding: isMobile ? '16px 12px' : '24px 32px' }}>
+    <div style={{ width: '100%', minWidth: 0 }}>
       {contextHolder}
 
-      <div style={{ marginBottom: 28 }}>
+      <div style={{ marginBottom: isMobile ? 16 : 24 }}>
         <Title level={2} style={{ margin: 0 }}>
           <SettingOutlined style={{ marginRight: 12, color: token.colorPrimary }} />
           Cài đặt chung & Mẫu Báo Giá

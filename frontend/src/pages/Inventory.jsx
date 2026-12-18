@@ -2033,7 +2033,7 @@ export default function Inventory() {
               <Button 
                 onClick={() => setGlobalColumnModalVisible(true)} 
                 icon={<SettingOutlined />} 
-                style={{ borderRadius: 10, height: 40, marginLeft: 8 }} 
+                style={{ borderRadius: 10, height: 40 }} 
                 title="Cấu hình cột hiển thị (Toàn Công ty)"
               />
             )}

@@ -3124,8 +3124,8 @@ export default function QuotationList() {
       {contextHolder}
 
       {/* ── Page Header & Stats ────────────────────────────────────────── */}
-      <Row justify="space-between" align="middle" style={{ marginBottom: 24 }}>
-        <Col>
+      <Row justify="space-between" align="middle" gutter={[12, 12]} style={{ marginBottom: isMobile ? 14 : 24 }}>
+        <Col xs={24} md={12}>
           <Title level={3} style={{ margin: 0, fontWeight: 800 }}>
             <FileTextOutlined style={{ color: '#2563eb', marginRight: 10 }} />
             Quản lý Bán hàng & Báo giá
@@ -3134,8 +3134,8 @@ export default function QuotationList() {
             Tạo, theo dõi và chuyển đổi báo giá thành đơn hàng chính thức một cách chuyên nghiệp.
           </Text>
         </Col>
-        <Col>
-          <Space>
+        <Col xs={24} md={12} style={{ textAlign: isMobile ? 'left' : 'right' }}>
+          <Space wrap style={{ justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
             <Popover 
               placement="bottomRight" 
               title="Tùy chỉnh cột hiển thị" 
@@ -3172,7 +3172,7 @@ export default function QuotationList() {
               <Button 
                 onClick={() => setGlobalColumnModalVisible(true)} 
                 icon={<SettingOutlined />} 
-                style={{ borderRadius: 10, height: 40, marginLeft: 8 }} 
+                style={{ borderRadius: 10, height: 40 }} 
                 title="Cấu hình cột hiển thị (Toàn Công ty)"
               />
             )}

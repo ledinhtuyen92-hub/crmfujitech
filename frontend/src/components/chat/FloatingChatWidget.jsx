@@ -325,14 +325,14 @@ export default function FloatingChatWidget() {
     <>
       {/* ── 1. Floating Action Button (Góc dưới bên phải) ── */}
       {!isWidgetOpen && (
-        <div style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 1050 }}>
+        <div style={{ position: 'fixed', bottom: isMobile ? 'calc(16px + env(safe-area-inset-bottom, 0px))' : 24, right: isMobile ? 14 : 24, zIndex: 1050 }}>
           <Tooltip title="Chat nội bộ công ty" placement="left">
             <Badge count={totalUnreadCount} overflowCount={99} offset={[-4, 4]}>
               <Button
                 type="primary"
                 shape="circle"
                 size="large"
-                icon={<MessageOutlined style={{ fontSize: 24 }} />}
+                icon={<MessageOutlined style={{ fontSize: isMobile ? 21 : 24 }} />}
                 onClick={() => {
                   if (isMobile) {
                     navigate('/internal-chat')
@@ -341,8 +341,8 @@ export default function FloatingChatWidget() {
                   }
                 }}
                 style={{
-                  width: 56,
-                  height: 56,
+                  width: isMobile ? 48 : 56,
+                  height: isMobile ? 48 : 56,
                   background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
                   boxShadow: '0 8px 24px rgba(37, 99, 235, 0.35)',
                   border: 'none',
