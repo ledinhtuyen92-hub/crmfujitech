@@ -82,6 +82,10 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
   const { token } = theme.useToken()
   const screens = useBreakpoint()
   const isMobile = screens.lg === false
+  const isIosStandalone = typeof window !== 'undefined' && window.navigator?.standalone === true
+  const iosTopSafePadding = isIosStandalone
+    ? 'max(env(safe-area-inset-top, 0px), 54px)'
+    : 'env(safe-area-inset-top, 0px)'
   const [drawerVisible, setDrawerVisible] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [headerCollapsed, setHeaderCollapsed] = useState(false)
@@ -658,7 +662,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           closable={false}
           onClose={() => setDrawerVisible(false)}
           open={drawerVisible}
-          styles={{ body: { padding: 0, paddingTop: 'env(safe-area-inset-top, 0px)', background: 'radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.15) 0%, transparent 60%), linear-gradient(180deg, #0f172a 0%, #020617 100%)' } }}
+          styles={{ body: { padding: 0, paddingTop: iosTopSafePadding, background: 'radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.15) 0%, transparent 60%), linear-gradient(180deg, #0f172a 0%, #020617 100%)' } }}
           width={260}
         >
           {siderContent}
@@ -742,10 +746,17 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             position: 'relative',
             flexShrink: 0,
             zIndex: 101,
-            paddingTop: 'env(safe-area-inset-top, 0px)',
+            paddingTop: iosTopSafePadding,
             background: headerCollapsed
               ? token.colorBgLayout
-              : (isDarkMode ? '#1e293b' : '#f0f9ff'),
+              : (isDarkMode
+                ? '#1e293b'
+                : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)'),
+            boxShadow: headerCollapsed
+              ? 'none'
+              : (isDarkMode
+                ? '0 2px 12px rgba(0, 0, 0, 0.28)'
+                : '0 2px 12px rgba(15, 23, 42, 0.06)'),
           }}
         >
           <Header
@@ -757,14 +768,8 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: isMobile ? 8 : 16,
-              background: isDarkMode
-                ? '#1e293b'
-                : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
-              boxShadow: headerCollapsed
-                ? 'none'
-                : (isDarkMode
-                  ? '0 2px 12px rgba(0, 0, 0, 0.28)'
-                  : '0 2px 12px rgba(15, 23, 42, 0.06)'),
+              background: 'transparent',
+              boxShadow: 'none',
               padding: headerCollapsed ? 0 : (isMobile ? '10px 14px' : '0 24px'),
               position: 'relative',
               zIndex: 10,
