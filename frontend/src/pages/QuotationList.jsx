@@ -3855,14 +3855,14 @@ export default function QuotationList() {
           const hoursLeft = expiresAt && !isExpired ? dayjs(expiresAt).diff(dayjs(), 'hour') : 0
           
           return (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: isMobile ? 8 : 16 }}>
-              <Space direction="vertical" size={0} style={{ flex: 1, minWidth: 0 }}>
-                <Space wrap>
+            <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'flex-start', flexWrap: 'wrap', gap: isMobile ? 10 : 16 }}>
+              <Space direction="vertical" size={0} style={{ flex: isMobile ? 'none' : 1, width: isMobile ? '100%' : 'auto', minWidth: 0 }}>
+                <Space wrap size={6}>
                   <PrinterOutlined style={{ color: '#2563eb' }} />
-                  <Text strong>Chi tiết Báo Giá {selectedQuotation?.quotation_number}</Text>
-                  {isLandEt && <Tag color="purple">📐 Khổ Ngang A4</Tag>}
+                  <Text strong style={{ fontSize: isMobile ? 15 : 16 }}>Chi tiết Báo Giá {selectedQuotation?.quotation_number}</Text>
+                  {isLandEt && <Tag color="purple">Khổ Ngang A4</Tag>}
                   {selectedQuotation?.custom_data?.template_snapshot?.code && (
-                    <Tag color="cyan" style={{ fontSize: 11 }}>🔒 {selectedQuotation.custom_data.template_snapshot.name}</Tag>
+                    <Tag color="cyan" style={{ fontSize: 11 }}>{selectedQuotation.custom_data.template_snapshot.name}</Tag>
                   )}
                 </Space>
                 {expiresAt && (
@@ -3880,13 +3880,14 @@ export default function QuotationList() {
                 )}
               </Space>
 
-              <Space wrap>
+              <Space wrap size={8} style={{ width: isMobile ? '100%' : 'auto' }}>
                 {selectedQuotation?.public_token && (isCompanyAdmin || hasPermission('sales.require_customer_signature')) && selectedQuotation?.status !== 'pending_approval' && (!requireApproval || ['approved', 'sent', 'accepted'].includes(selectedQuotation?.status)) && (() => {
                   if (isExpired) {
                     return (
                       <Button
                         type="primary"
                         danger
+                        size={isMobile ? 'small' : 'middle'}
                         icon={<ClockCircleOutlined />}
                         style={{ fontWeight: 600 }}
                         onClick={() => handleCopyLink(selectedQuotation, true)}
@@ -3898,6 +3899,7 @@ export default function QuotationList() {
                   return (
                     <Button
                       type="dashed"
+                      size={isMobile ? 'small' : 'middle'}
                       icon={<SendOutlined />}
                       style={{ color: '#059669', borderColor: '#059669', fontWeight: 600 }}
                       onClick={() => handleCopyLink(selectedQuotation, false)}
@@ -3909,8 +3911,9 @@ export default function QuotationList() {
                 {canExportPdf && (
                   <Button
                     type="primary"
+                    size={isMobile ? 'small' : 'middle'}
                     icon={<PrinterOutlined />}
-                    style={{ background: '#1d4ed8', fontWeight: 600, padding: '0 20px' }}
+                    style={{ background: '#1d4ed8', fontWeight: 600, padding: isMobile ? '0 14px' : '0 20px' }}
                     onClick={handlePrintOrPDF}
                   >
                     In / Xuất PDF Báo Giá

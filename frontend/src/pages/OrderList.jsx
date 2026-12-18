@@ -5215,16 +5215,17 @@ export default function OrderList() {
       {/* ── Drawer View Order Details ──────────────────────────────────── */}
       <Drawer
         title={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 16 }}>
-            <Space style={{ flex: 1, minWidth: 0 }}>
-              <PrinterOutlined style={{ color: '#10b981' }} />
-              <Text strong>Chi tiết Đơn Hàng {selectedOrder?.order_number}</Text>
-            </Space>
+          <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', flexWrap: 'wrap', gap: isMobile ? 10 : 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: isMobile ? 'none' : 1, width: isMobile ? '100%' : 'auto' }}>
+              <PrinterOutlined style={{ color: '#10b981', flexShrink: 0 }} />
+              <Text strong style={{ fontSize: isMobile ? 15 : 16, wordBreak: 'break-word' }}>Chi tiết Đơn Hàng {selectedOrder?.order_number}</Text>
+            </div>
 
-            <Space wrap>
+            <Space wrap size={8} style={{ width: isMobile ? '100%' : 'auto' }}>
               {(isModuleActive('zalo') && (isCompanyAdmin || hasPermission('zalo.send_zns'))) && (
                 <Button
                   type="primary"
+                  size={isMobile ? 'small' : 'middle'}
                   icon={<MessageOutlined />}
                   onClick={() => setZnsModalVisible(true)}
                   style={{ background: '#10b981', borderColor: '#10b981' }}
@@ -5233,7 +5234,7 @@ export default function OrderList() {
                 </Button>
               )}
               {canExportPdf && (
-                <Button type="primary" icon={<PrinterOutlined />} onClick={handlePrintOrPDF} style={{ background: '#10b981', borderColor: '#10b981' }}>
+                <Button type="primary" size={isMobile ? 'small' : 'middle'} icon={<PrinterOutlined />} onClick={handlePrintOrPDF} style={{ background: '#10b981', borderColor: '#10b981' }}>
                   In Đơn Hàng
                 </Button>
               )}
