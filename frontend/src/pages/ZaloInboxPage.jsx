@@ -1007,27 +1007,32 @@ export default function ZaloInboxPage() {
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1, minHeight: 0 }}>
       {/* Header */}
-      <div style={{ padding: '10px 16px', background: token.colorBgContainer, borderBottom: `1px solid ${token.colorBorderSecondary}`, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <WechatOutlined style={{ fontSize: 22, color: '#0068ff' }} />
-        <span style={{ fontWeight: 700, fontSize: 15, flexShrink: 0 }}>Zalo Inbox</span>
+      {(!isMobile || !selectedLead) && (
+      <div style={{ padding: isMobile ? '8px 12px' : '10px 16px', background: token.colorBgContainer, borderBottom: `1px solid ${token.colorBorderSecondary}`, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {!isMobile && (
+          <>
+            <WechatOutlined style={{ fontSize: 22, color: '#0068ff' }} />
+            <span style={{ fontWeight: 700, fontSize: 15, flexShrink: 0 }}>Zalo Inbox</span>
+          </>
+        )}
         {oaConfigs.length > 1 && (
           <Select
             value={selectedOaFilter}
             onChange={setSelectedOaFilter}
-            style={{ width: 180, flexShrink: 0 }}
+            style={{ width: isMobile ? '100%' : 180, flexShrink: 0 }}
             size="small"
           >
-            <Select.Option value="all">🌐 Tất cả Zalo OA ({oaConfigs.length})</Select.Option>
+            <Select.Option value="all">Tất cả Zalo OA ({oaConfigs.length})</Select.Option>
             {oaConfigs.map(oa => (
               <Select.Option key={oa.id} value={oa.id}>{oa.oa_name}</Select.Option>
             ))}
           </Select>
         )}
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ marginLeft: isMobile ? 0 : 'auto', width: isMobile ? '100%' : 'auto', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: isMobile ? 'space-between' : 'flex-end' }}>
           {currentOa && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: 16, background: currentOa.is_ai_active ? '#dcfce7' : '#fee2e2', padding: '4px 12px', borderRadius: 20, border: `1px solid ${currentOa.is_ai_active ? '#bbf7d0' : '#fecaca'}` }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: isMobile ? 0 : 12, background: currentOa.is_ai_active ? '#dcfce7' : '#fee2e2', padding: '4px 10px', borderRadius: 20, border: `1px solid ${currentOa.is_ai_active ? '#bbf7d0' : '#fecaca'}` }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: currentOa.is_ai_active ? '#16a34a' : '#ef4444', display: 'flex', alignItems: 'center', gap: 4 }}>
-                {currentOa.is_ai_active ? <><RobotOutlined /> AI Đang Bật</> : <><StopOutlined /> AI Đang Tắt</>}
+                {currentOa.is_ai_active ? <><RobotOutlined /> AI Bật</> : <><StopOutlined /> AI Tắt</>}
               </span>
               <Switch
                 size="small"
@@ -1037,10 +1042,11 @@ export default function ZaloInboxPage() {
               />
             </div>
           )}
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginLeft: isMobile ? 'auto' : 0 }}>
           {!canViewAllInbox && (
             <Tooltip title="Bạn đang ở chế độ 'Giỏ của tôi': Chỉ thấy hội thoại chưa phân công + hội thoại được giao cho bạn. Liên hệ Admin để được cấp quyền xem toàn bộ.">
               <Tag color="blue" style={{ borderRadius: 20, cursor: 'default', fontWeight: 600, fontSize: 11, margin: 0 }}>
-                🧑 Giỏ của tôi
+                Giỏ của tôi
               </Tag>
             </Tooltip>
           )}
@@ -1052,7 +1058,7 @@ export default function ZaloInboxPage() {
                 danger={replyFilter === 'read_unanswered'}
                 onClick={() => setReplyFilter(replyFilter === 'read_unanswered' ? '' : 'read_unanswered')}
               >
-                {replyFilter === 'read_unanswered' ? '🔴 Chưa đọc' : 'Chưa đọc'}
+                {replyFilter === 'read_unanswered' ? 'Chưa đọc' : 'Chưa đọc'}
               </Button>
               <Button
                 size="small"
@@ -1092,8 +1098,10 @@ export default function ZaloInboxPage() {
             </Button>
           </Popconfirm>
           <Button size="small" icon={<ReloadOutlined />} onClick={handleRefresh} title="Làm mới" />
+          </div>
         </div>
       </div>
+      )}
 
       {/* Main 4-column layout */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', flexDirection: isMobile ? 'column' : 'row' }}>
@@ -1579,7 +1587,7 @@ export default function ZaloInboxPage() {
 
               {/* Chat Input & Horizontal Toolbar Chuẩn Pancake */}
               {selectedLead.status !== 'archived' && canChat && (
-                <div style={{ padding: '10px 14px', borderTop: '1px solid #e5e7eb', background: '#fff', flexShrink: 0 }}>
+                <div style={{ padding: isMobile ? '8px 12px calc(10px + env(safe-area-inset-bottom, 0px))' : '10px 14px', borderTop: '1px solid #e5e7eb', background: '#fff', flexShrink: 0 }}>
                   {/* Hàng ngang phía trên khung nhập chat (3 nút biểu tượng icon: Yêu cầu SĐT, Yêu cầu Email, Văn bản mẫu) */}
                   <div style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center' }}>
                     <Tooltip title="Yêu cầu khách chia sẻ số điện thoại" placement="top">

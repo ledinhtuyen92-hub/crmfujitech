@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Card, Table, Button, Modal, Form, Input, InputNumber, Select, Switch, message, Space, Typography, Tag, Collapse, Row, Col, Divider, Alert, Slider, Tooltip, Segmented, Radio, List } from 'antd';
-import { PlusOutlined, EditOutlined, RobotOutlined, SettingOutlined, KeyOutlined, SyncOutlined, InfoCircleOutlined, ThunderboltOutlined, DeleteOutlined, BookOutlined, SoundOutlined, PlayCircleOutlined } from '@ant-design/icons';
+import { PlusOutlined, EditOutlined, RobotOutlined, SettingOutlined, KeyOutlined, SyncOutlined, InfoCircleOutlined, ThunderboltOutlined, DeleteOutlined, BookOutlined, SoundOutlined, PlayCircleOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useResponsive } from '../../hooks/useResponsive';
@@ -533,55 +533,81 @@ export default function AiAgentSettings() {
   const { isMobile, padding } = useResponsive();
 
   return (
-    <div style={{ padding }}>
-      
+    <div style={{ padding: isMobile ? 0 : padding }}>
+
+      {isMobile && (
+        <div style={{ marginBottom: 12, padding: '0 2px' }}>
+          <Text type="secondary" style={{ fontSize: 13, lineHeight: 1.45, display: 'block' }}>
+            Quản lý đội ngũ Trợ lý AI, cấu hình API Key và theo dõi chi phí sử dụng
+          </Text>
+        </div>
+      )}
+
       {hasPermission('ai_agent.manage_agents') && (
       <Card 
         title={
-          <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: 12, width: '100%' }}>
+          <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', gap: 10, width: '100%' }}>
             <Title level={isMobile ? 5 : 4} style={{ margin: 0, whiteSpace: 'normal', wordBreak: 'break-word' }}><RobotOutlined /> Quản lý Đội ngũ Trợ lý AI</Title>
-            <Button type='primary' size={isMobile ? 'middle' : 'large'} icon={<PlusOutlined />} onClick={() => handleOpenModal()}>{isMobile ? 'Tạo mới' : 'Tạo Trợ lý AI mới'}</Button>
+            <Button
+              type='primary'
+              size={isMobile ? 'middle' : 'large'}
+              block={isMobile}
+              icon={<PlusOutlined />}
+              onClick={() => handleOpenModal()}
+              style={{ borderRadius: isMobile ? 10 : undefined, height: isMobile ? 40 : undefined, fontWeight: 600 }}
+            >
+              {isMobile ? 'Tạo Trợ lý AI mới' : 'Tạo Trợ lý AI mới'}
+            </Button>
           </div>
         } 
-        style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: 24 }}
+        style={{ borderRadius: isMobile ? 14 : 12, boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: isMobile ? 14 : 24 }}
       >
         {isMobile ? (
           <List
+            split={false}
             dataSource={agents}
             loading={loading}
             pagination={false}
             renderItem={(item) => (
-              <List.Item style={{ padding: '16px', borderBottom: '1px solid #f0f0f0', display: 'block', background: '#fff' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, alignItems: 'center' }}>
-                  <Text strong style={{ fontSize: 15, color: '#1677ff' }}>
+              <List.Item
+                style={{
+                  padding: 12,
+                  marginBottom: 10,
+                  borderRadius: 12,
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  display: 'block',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, alignItems: 'center', gap: 8 }}>
+                  <Text strong style={{ fontSize: 15, color: '#1677ff', flex: 1, minWidth: 0, wordBreak: 'break-word' }}>
                     <RobotOutlined /> {item.name}
                   </Text>
-                  <Tag color={item.is_active ? 'green' : 'red'} style={{ margin: 0 }}>
+                  <Tag color={item.is_active ? 'green' : 'red'} style={{ margin: 0, borderRadius: 6, flexShrink: 0 }}>
                     {item.is_active ? 'Đang hoạt động' : 'Đã tắt'}
                   </Tag>
                 </div>
-                <div style={{ marginBottom: 4 }}>
-                  <Text type="secondary" style={{ fontSize: 13 }}>Nền tảng: </Text>
-                  <Tag color='purple'>{item.provider?.toUpperCase()}</Tag>
-                </div>
-                <div style={{ marginBottom: 4 }}>
-                  <Text type="secondary" style={{ fontSize: 13 }}>Mô hình: </Text>
-                  <Tag color='blue'>{item.model_name}</Tag>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  <Tag color='purple' style={{ margin: 0, borderRadius: 6 }}>{item.provider?.toUpperCase()}</Tag>
+                  <Tag color='blue' style={{ margin: 0, borderRadius: 6 }}>{item.model_name}</Tag>
                   {item.active_model && item.active_model !== item.model_name && (
-                    <Tag color='green'>Đang chạy: {item.active_model}</Tag>
+                    <Tag color='green' style={{ margin: 0, borderRadius: 6 }}>Đang chạy: {item.active_model}</Tag>
                   )}
                 </div>
-                <div style={{ marginBottom: 12 }}>
-                  <Text type="secondary" style={{ fontSize: 13 }}>Giọng đọc: </Text>
-                  <Tag color='cyan'>{item.tts_provider ? item.tts_provider.toUpperCase() : 'MICROSOFT'}</Tag>
+                <div style={{ marginBottom: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                  <Text type="secondary" style={{ fontSize: 12.5 }}>Giọng đọc:</Text>
+                  <Tag color='cyan' style={{ margin: 0, borderRadius: 6 }}>{item.tts_provider ? item.tts_provider.toUpperCase() : 'MICROSOFT'}</Tag>
                   <Text style={{ fontSize: 12 }}>{item.tts_voice || 'Hoài My'} ({item.tts_speed || 1.0}x)</Text>
                 </div>
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px dashed #e2e8f0', paddingTop: 8 }}>
                   <Button
-                    type="text"
-                    icon={<EditOutlined style={{ color: '#d97706' }} />}
+                    size="small"
+                    icon={<EditOutlined />}
                     onClick={() => handleOpenModal(item)}
-                  />
+                    style={{ borderRadius: 8 }}
+                  >
+                    Chỉnh sửa
+                  </Button>
                 </div>
               </List.Item>
             )}
@@ -593,7 +619,7 @@ export default function AiAgentSettings() {
       )}
       {hasPermission('ai_agent.manage_keys') && (
         <Collapse 
-          style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: 24, backgroundColor: '#fff' }}
+          style={{ borderRadius: isMobile ? 14 : 12, boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: isMobile ? 14 : 24, backgroundColor: '#fff' }}
           expandIconPosition="end"
           bordered={false}
         >
@@ -603,36 +629,48 @@ export default function AiAgentSettings() {
             style={{ border: 'none' }}
           >
           <Form form={settingsForm} layout='vertical' onFinish={handleSaveCompanySettings}>
-            <Row gutter={[32, 32]}>
+            <Row gutter={isMobile ? [16, 16] : [32, 32]}>
               <Col xs={24} lg={16}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
                   <Title level={5} style={{ margin: 0 }}>Kho API Key cá nhân</Title>
-                  <Button type="primary" icon={<PlusOutlined />} onClick={() => handleOpenKeyModal()}>Thêm Key Mới</Button>
+                  <Button type="primary" size={isMobile ? 'middle' : 'middle'} icon={<PlusOutlined />} onClick={() => handleOpenKeyModal()} style={{ borderRadius: 8 }}>
+                    Thêm Key Mới
+                  </Button>
                 </div>
                 {isMobile ? (
                   <List
+                    split={false}
                     dataSource={keys}
                     loading={keysLoading}
                     pagination={false}
                     renderItem={(item) => (
-                      <List.Item style={{ padding: '16px', borderBottom: '1px solid #f0f0f0', display: 'block', background: '#fff' }}>
+                      <List.Item
+                        style={{
+                          padding: 12,
+                          marginBottom: 8,
+                          borderRadius: 12,
+                          background: '#f8fafc',
+                          border: '1px solid #e2e8f0',
+                          display: 'block',
+                        }}
+                      >
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, alignItems: 'center' }}>
-                          <Tag color='blue'>{item.provider?.toUpperCase()}</Tag>
-                          <Tag color={item.is_active ? 'green' : 'red'} style={{ margin: 0 }}>
+                          <Tag color='blue' style={{ margin: 0, borderRadius: 6 }}>{item.provider?.toUpperCase()}</Tag>
+                          <Tag color={item.is_active ? 'green' : 'red'} style={{ margin: 0, borderRadius: 6 }}>
                             {item.is_active ? 'Đang hoạt động' : 'Tạm ngưng'}
                           </Tag>
                         </div>
-                        <div style={{ marginBottom: 4 }}>
-                          <Text type="secondary" style={{ fontSize: 13 }}>API Key: </Text>
-                          <Text>{item.api_key?.substring(0, 8)}...{item.api_key?.slice(-4)}</Text>
+                        <div style={{ marginBottom: 4, fontSize: 13 }}>
+                          <Text type="secondary">API Key: </Text>
+                          <Text strong>{item.api_key?.substring(0, 8)}...{item.api_key?.slice(-4)}</Text>
                         </div>
-                        <div style={{ marginBottom: 12 }}>
-                          <Text type="secondary" style={{ fontSize: 13 }}>Độ ưu tiên: </Text>
+                        <div style={{ marginBottom: 10, fontSize: 13 }}>
+                          <Text type="secondary">Độ ưu tiên: </Text>
                           <Text>{item.priority}</Text>
                         </div>
-                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                          <Button type='text' icon={<EditOutlined style={{ color: '#1677ff' }} />} onClick={() => handleOpenKeyModal(item)} />
-                          <Button type='text' danger icon={<DeleteOutlined />} onClick={() => handleDeleteKey(item.id)} />
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', borderTop: '1px dashed #e2e8f0', paddingTop: 8 }}>
+                          <Button size="small" icon={<EditOutlined />} onClick={() => handleOpenKeyModal(item)} style={{ borderRadius: 8 }}>Sửa</Button>
+                          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => handleDeleteKey(item.id)} style={{ borderRadius: 8 }}>Xóa</Button>
                         </div>
                       </List.Item>
                     )}
@@ -653,17 +691,17 @@ export default function AiAgentSettings() {
               
               <Col xs={24} lg={8}>
                 <div style={{ 
-                  padding: 24, 
+                  padding: isMobile ? 14 : 24, 
                   background: 'linear-gradient(145deg, #f8fafc 0%, #f1f5f9 100%)', 
                   borderRadius: 12,
                   border: '1px solid #e2e8f0'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
                     <RobotOutlined style={{ fontSize: 20, color: '#1677ff' }} />
                     <Title level={5} style={{ margin: 0 }}>Cơ chế Dự phòng (Fallback)</Title>
                   </div>
                   
-                  <Text type='secondary' style={{ display: 'block', marginBottom: 20, lineHeight: '1.6' }}>
+                  <Text type='secondary' style={{ display: 'block', marginBottom: 16, lineHeight: '1.6', fontSize: isMobile ? 13 : 14 }}>
                     Nếu Key riêng của bạn bị hết hạn mức (hết tiền), hệ thống sẽ tự động trượt sang dùng kho Key dự phòng của Server (System Quota) để đảm bảo Trợ lý AI luôn hoạt động 24/7.
                   </Text>
                   
@@ -673,7 +711,7 @@ export default function AiAgentSettings() {
                       description="Bạn chưa được Admin hệ thống cấp quyền dùng Quota dự phòng. Vui lòng liên hệ Admin để nâng cấp."
                       type="error"
                       showIcon
-                      style={{ marginBottom: 20, borderRadius: 8 }}
+                      style={{ marginBottom: 16, borderRadius: 8 }}
                     />
                   ) : (
                     <Alert
@@ -681,12 +719,12 @@ export default function AiAgentSettings() {
                       description="Bạn có thể tự do bật/tắt tính năng sử dụng Quota dự phòng bên dưới."
                       type="success"
                       showIcon
-                      style={{ marginBottom: 20, borderRadius: 8 }}
+                      style={{ marginBottom: 16, borderRadius: 8 }}
                     />
                   )}
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                    <Text strong>Cho phép dùng System Quota</Text>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 14px', background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                    <Text strong style={{ fontSize: isMobile ? 13 : 14 }}>Cho phép dùng System Quota</Text>
                     <Form.Item name='use_system_keys' valuePropName='checked' style={{ margin: 0 }}>
                       <Switch 
                         disabled={!companySettings?.allow_system_keys} 
@@ -699,10 +737,10 @@ export default function AiAgentSettings() {
               </Col>
             </Row>
             
-            <Divider style={{ margin: '24px 0' }} />
+            <Divider style={{ margin: isMobile ? '16px 0' : '24px 0' }} />
               
-              <div style={{ textAlign: 'right' }}>
-                <Button type='primary' htmlType='submit' size='large' style={{ borderRadius: 8, minWidth: 200 }}>
+              <div style={{ textAlign: isMobile ? 'center' : 'right' }}>
+                <Button type='primary' htmlType='submit' size='large' block={isMobile} style={{ borderRadius: isMobile ? 10 : 8, minWidth: isMobile ? 'auto' : 200, height: 42 }}>
                   Lưu Cơ chế Dự phòng
                 </Button>
               </div>
@@ -711,27 +749,24 @@ export default function AiAgentSettings() {
         </Collapse>
       )}
 
-
-
-
       {hasPermission('ai_agent.view_dashboard') && (
         <Collapse 
-          style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: 24, backgroundColor: '#fff' }}
+          style={{ borderRadius: isMobile ? 14 : 12, boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: isMobile ? 14 : 24, backgroundColor: '#fff' }}
           expandIconPosition="end"
           bordered={false}
         >
           <Panel 
             header={
-              <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: 12, width: '100%' }}>
+              <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: 10, width: '100%' }}>
                 <Title level={isMobile ? 5 : 4} style={{ margin: 0, whiteSpace: 'normal', wordBreak: 'break-word' }}>
                   <ThunderboltOutlined style={{color: '#faad14'}} /> Thống kê Chi phí AI 
-                  <Text type="secondary" style={{ fontSize: isMobile ? 14 : 16, fontWeight: 'normal', display: isMobile ? 'block' : 'inline', marginLeft: isMobile ? 0 : 8 }}>
+                  <Text type="secondary" style={{ fontSize: isMobile ? 13.5 : 16, fontWeight: 'normal', display: isMobile ? 'block' : 'inline', marginLeft: isMobile ? 0 : 8 }}>
                     {statsPeriod === 'today' ? '(Hôm nay)' : statsPeriod === 'week' ? '(Tuần này)' : statsPeriod === 'month' ? '(Tháng này)' : '(Trọn đời)'}
                   </Text>
                 </Title>
                 <div onClick={e => e.stopPropagation()} style={{ width: isMobile ? '100%' : 'auto', paddingBottom: isMobile ? 4 : 0 }}>
                   {isMobile ? (
-                    <Space direction="vertical" style={{ width: '100%', marginTop: 8 }}>
+                    <Space direction="vertical" style={{ width: '100%', marginTop: 4 }}>
                       <Select
                         value={statsPeriod}
                         onChange={setStatsPeriod}
@@ -766,65 +801,95 @@ export default function AiAgentSettings() {
             key="stats"
             style={{ border: 'none' }}
           >
-          <Row gutter={[24, 24]}>
+          <Row gutter={isMobile ? [12, 12] : [24, 24]}>
             <Col xs={24} md={8}>
               <div style={{ 
                 background: 'linear-gradient(135deg, #f6ffed 0%, #d9f7be 100%)', 
-                padding: '24px', 
-                borderRadius: 16, 
+                padding: isMobile ? '16px 14px' : '24px', 
+                borderRadius: isMobile ? 12 : 16, 
                 border: '1px solid #b7eb8f', 
                 boxShadow: '0 8px 24px rgba(82, 196, 26, 0.15)',
                 display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center'
               }}>
                 <Title level={5} style={{ color: '#389e0d', margin: 0, textTransform: 'uppercase', letterSpacing: 1, fontSize: 13 }}>Input Tokens</Title>
-                <Title level={2} style={{ margin: '12px 0 0 0', color: '#135200' }}>{stats?.total_input_tokens?.toLocaleString() || 0}</Title>
+                <Title level={2} style={{ margin: '8px 0 0 0', color: '#135200' }}>{stats?.total_input_tokens?.toLocaleString() || 0}</Title>
               </div>
             </Col>
             <Col xs={24} md={8}>
               <div style={{ 
                 background: 'linear-gradient(135deg, #e6f4ff 0%, #bae0ff 100%)', 
-                padding: '24px', 
-                borderRadius: 16, 
+                padding: isMobile ? '16px 14px' : '24px', 
+                borderRadius: isMobile ? 12 : 16, 
                 border: '1px solid #91caff', 
                 boxShadow: '0 8px 24px rgba(22, 119, 255, 0.15)',
                 display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center'
               }}>
                 <Title level={5} style={{ color: '#0958d9', margin: 0, textTransform: 'uppercase', letterSpacing: 1, fontSize: 13 }}>Output Tokens</Title>
-                <Title level={2} style={{ margin: '12px 0 0 0', color: '#003eb3' }}>{stats?.total_output_tokens?.toLocaleString() || 0}</Title>
+                <Title level={2} style={{ margin: '8px 0 0 0', color: '#003eb3' }}>{stats?.total_output_tokens?.toLocaleString() || 0}</Title>
               </div>
             </Col>
             <Col xs={24} md={8}>
               <div style={{ 
                 background: 'linear-gradient(135deg, #fff2e8 0%, #ffbb96 100%)', 
-                padding: '24px', 
-                borderRadius: 16, 
+                padding: isMobile ? '16px 14px' : '24px', 
+                borderRadius: isMobile ? 12 : 16, 
                 border: '1px solid #ff9c6e', 
                 boxShadow: '0 8px 24px rgba(250, 84, 28, 0.15)',
                 display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center'
               }}>
                 <Title level={5} style={{ color: '#d4380d', margin: 0, textTransform: 'uppercase', letterSpacing: 1, fontSize: 13 }}>Tổng Chi Phí</Title>
-                <Title level={2} style={{ margin: '12px 0 0 0', color: '#871400' }}>${parseFloat(stats?.total_cost_usd || 0).toFixed(4)}</Title>
+                <Title level={2} style={{ margin: '8px 0 0 0', color: '#871400' }}>${parseFloat(stats?.total_cost_usd || 0).toFixed(4)}</Title>
               </div>
             </Col>
           </Row>
         
         {stats?.agent_stats?.length > 0 && (
-          <div style={{ marginTop: 24 }}>
+          <div style={{ marginTop: isMobile ? 16 : 24 }}>
             <Title level={5}>Chi tiết theo Trợ lý</Title>
-            <Table 
-              scroll={{ x: 'max-content' }}
-              dataSource={stats.agent_stats} 
-              rowKey={(r, i) => i}
-              pagination={false}
-              size="small"
-              columns={[
-                { title: 'Tên Trợ lý', dataIndex: 'agent_name', key: 'agent_name' },
-                { title: 'Mô hình', dataIndex: 'model_name', key: 'model_name' },
-                { title: 'Input Tokens', dataIndex: 'input_tokens', key: 'input_tokens', render: (v) => v.toLocaleString() },
-                { title: 'Output Tokens', dataIndex: 'output_tokens', key: 'output_tokens', render: (v) => v.toLocaleString() },
-                { title: 'Chi phí ($)', dataIndex: 'total_cost_usd', key: 'total_cost_usd', render: (v) => <Text strong style={{ color: '#fa541c' }}>${parseFloat(v || 0).toFixed(4)}</Text> }
-              ]} 
-            />
+            {isMobile ? (
+              <List
+                split={false}
+                dataSource={stats.agent_stats}
+                pagination={false}
+                renderItem={(r) => (
+                  <List.Item
+                    style={{
+                      padding: 12,
+                      marginBottom: 8,
+                      borderRadius: 12,
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      display: 'block',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8 }}>
+                      <Text strong>{r.agent_name}</Text>
+                      <Text strong style={{ color: '#fa541c' }}>${parseFloat(r.total_cost_usd || 0).toFixed(4)}</Text>
+                    </div>
+                    <Tag color="blue" style={{ marginBottom: 6, borderRadius: 6 }}>{r.model_name}</Tag>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: '#475569' }}>
+                      <span>Input: <b>{r.input_tokens?.toLocaleString()}</b></span>
+                      <span>Output: <b>{r.output_tokens?.toLocaleString()}</b></span>
+                    </div>
+                  </List.Item>
+                )}
+              />
+            ) : (
+              <Table 
+                scroll={{ x: 'max-content' }}
+                dataSource={stats.agent_stats} 
+                rowKey={(r, i) => i}
+                pagination={false}
+                size="small"
+                columns={[
+                  { title: 'Tên Trợ lý', dataIndex: 'agent_name', key: 'agent_name' },
+                  { title: 'Mô hình', dataIndex: 'model_name', key: 'model_name' },
+                  { title: 'Input Tokens', dataIndex: 'input_tokens', key: 'input_tokens', render: (v) => v.toLocaleString() },
+                  { title: 'Output Tokens', dataIndex: 'output_tokens', key: 'output_tokens', render: (v) => v.toLocaleString() },
+                  { title: 'Chi phí ($)', dataIndex: 'total_cost_usd', key: 'total_cost_usd', render: (v) => <Text strong style={{ color: '#fa541c' }}>${parseFloat(v || 0).toFixed(4)}</Text> }
+                ]} 
+              />
+            )}
           </div>
         )}
         </Panel>
@@ -833,13 +898,13 @@ export default function AiAgentSettings() {
       
       {hasPermission('ai_agent.sync_pricing') && (
       <Collapse 
-        style={{ borderRadius: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: 24, backgroundColor: '#fff' }}
+        style={{ borderRadius: isMobile ? 14 : 12, boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: isMobile ? 14 : 24, backgroundColor: '#fff' }}
         expandIconPosition="end"
         bordered={false}
       >
         <Panel 
           header={
-            <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: 12, width: '100%' }}>
+            <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: 10, width: '100%' }}>
               <Title level={isMobile ? 5 : 4} style={{ margin: 0, whiteSpace: 'normal', wordBreak: 'break-word' }}>
                 <InfoCircleOutlined style={{color: '#1677ff'}} /> Bảng Giá AI (Tham chiếu từ LiteLLM)
               </Title>
@@ -860,25 +925,91 @@ export default function AiAgentSettings() {
         <Text type='secondary' style={{ display: 'block', marginBottom: 16 }}>
           Bảng giá được đồng bộ tự động hàng ngày. Bạn có thể tự sửa giá (khi sửa sẽ bị đánh dấu "Tự sửa" và không bị tự động ghi đè).
         </Text>
-        <Table 
-          scroll={{ x: 'max-content' }}
-          dataSource={pricings.filter(p => p.model_name.toLowerCase().includes(pricingSearch.toLowerCase()))} 
-          rowKey="id"
-          pagination={{ pageSize: 25, showSizeChanger: false }}
-          size="small"
-          columns={pricingColumns} 
-          loading={pricingLoading}
-        />
+        {isMobile ? (
+          <List
+            split={false}
+            dataSource={pricings.filter(p => p.model_name.toLowerCase().includes(pricingSearch.toLowerCase()))}
+            loading={pricingLoading}
+            pagination={{ pageSize: 15, size: 'small' }}
+            renderItem={(record) => (
+              <List.Item
+                style={{
+                  padding: 12,
+                  marginBottom: 8,
+                  borderRadius: 12,
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  display: 'block',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 6 }}>
+                  <Tag color='purple' style={{ margin: 0 }}>{record.provider?.toUpperCase()}</Tag>
+                  {record.is_custom ? <Tag color='orange' style={{ margin: 0 }}>Tự sửa</Tag> : <Tag color='green' style={{ margin: 0 }}>Auto</Tag>}
+                </div>
+                <Text strong style={{ display: 'block', marginBottom: 8, wordBreak: 'break-word' }}>{record.model_name}</Text>
+                <Row gutter={[8, 8]} style={{ marginBottom: 8 }}>
+                  <Col span={12}>
+                    <Text type="secondary" style={{ fontSize: 11, display: 'block', marginBottom: 2 }}>Input / 1M</Text>
+                    <InputNumber
+                      prefix="$"
+                      size="small"
+                      value={record.input_price_per_1m}
+                      precision={6}
+                      step={0.01}
+                      style={{ width: '100%' }}
+                      onChange={(v) => {
+                        setPricings((prev) => prev.map((p) => (p.id === record.id ? { ...p, input_price_per_1m: v } : p)));
+                      }}
+                      onBlur={() => { handleSavePricing({ ...record, is_custom: true }); }}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <Text type="secondary" style={{ fontSize: 11, display: 'block', marginBottom: 2 }}>Output / 1M</Text>
+                    <InputNumber
+                      prefix="$"
+                      size="small"
+                      value={record.output_price_per_1m}
+                      precision={6}
+                      step={0.01}
+                      style={{ width: '100%' }}
+                      onChange={(v) => {
+                        setPricings((prev) => prev.map((p) => (p.id === record.id ? { ...p, output_price_per_1m: v } : p)));
+                      }}
+                      onBlur={() => { handleSavePricing({ ...record, is_custom: true }); }}
+                    />
+                  </Col>
+                </Row>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  {record.is_custom && (
+                    <Button size="small" onClick={() => handleResetPricing(record.id)} style={{ borderRadius: 6 }}>Khôi phục</Button>
+                  )}
+                  <Button size="small" danger icon={<DeleteOutlined />} onClick={() => handleDeletePricing(record.id)} style={{ borderRadius: 6 }}>Xóa</Button>
+                </div>
+              </List.Item>
+            )}
+          />
+        ) : (
+          <Table 
+            scroll={{ x: 'max-content' }}
+            dataSource={pricings.filter(p => p.model_name.toLowerCase().includes(pricingSearch.toLowerCase()))} 
+            rowKey="id"
+            pagination={{ pageSize: 25, showSizeChanger: false }}
+            size="small"
+            columns={pricingColumns} 
+            loading={pricingLoading}
+          />
+        )}
         </Panel>
       </Collapse>
       )}
 
       <Modal 
-        title={<Space><RobotOutlined style={{color: '#1677ff', fontSize: 20}} /> <span style={{fontSize: 18, fontWeight: 600}}>{editingAgent ? 'Chỉnh sửa Trợ lý AI' : 'Tạo Trợ lý AI mới'}</span></Space>} 
+        title={<Space><RobotOutlined style={{color: '#1677ff', fontSize: 20}} /> <span style={{fontSize: isMobile ? 16 : 18, fontWeight: 600}}>{editingAgent ? 'Chỉnh sửa Trợ lý AI' : 'Tạo Trợ lý AI mới'}</span></Space>} 
         open={modalVisible} 
         onCancel={() => setModalVisible(false)} 
         onOk={() => form.submit()} 
-        width={850}
+        width={isMobile ? '96vw' : 850}
+        styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}
         okText="Lưu lại"
         cancelText="Hủy"
         okButtonProps={{ size: 'large', icon: <ThunderboltOutlined /> }}
@@ -900,7 +1031,7 @@ export default function AiAgentSettings() {
 
           <Row gutter={24}>
             <Col xs={24} md={10}>
-              <Form.Item name='provider' label={<Text strong>Nền tảng AI</Text>} rules={[{required:true}]} help={availableProviders.length === 0 ? "⚠️ Cần nạp API Key trước." : ""}>
+              <Form.Item name='provider' label={<Text strong>Nền tảng AI</Text>} rules={[{required:true}]} help={availableProviders.length === 0 ? "Cần nạp API Key trước." : ""}>
                 <Select 
                   size="large"
                   onChange={() => form.setFieldsValue({ model_name: undefined })}
@@ -921,14 +1052,14 @@ export default function AiAgentSettings() {
                     <Form.Item 
                       name='model_name' 
                       label={
-                        <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                        <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                           <Text strong>Mô hình AI (LLM)</Text>
                           {provider && (
                             <Button size='small' type='primary' ghost icon={<SyncOutlined spin={fetchingModels} />} loading={fetchingModels} onClick={() => handleFetchModels(provider)}>
                               Lấy mô hình thực tế
                             </Button>
                           )}
-                        </Space>
+                        </div>
                       }
                       rules={[{required:true}]}
                     >
@@ -975,8 +1106,11 @@ export default function AiAgentSettings() {
           )}
 
           {fetchedModels.length > 0 && (
-            <div style={{ marginTop: -15, marginBottom: 15 }}>
-              <Text type="success" style={{ fontSize: 13 }}>✅ Đang hiển thị {fetchedModels.length} mô hình thực tế từ API Key [{fetchedKey}]</Text>
+            <div style={{ marginTop: -12, marginBottom: 14 }}>
+              <Text type="success" style={{ fontSize: 13 }}>
+                <CheckCircleOutlined style={{ marginRight: 6 }} />
+                Đang hiển thị {fetchedModels.length} mô hình thực tế từ API Key [{fetchedKey}]
+              </Text>
             </div>
           )}
 
@@ -1507,7 +1641,7 @@ export default function AiAgentSettings() {
                 <Form.Item 
                   name='fallback_model' 
                   label={
-                    <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                       <Typography.Text strong>Model dự phòng (Tùy chọn)</Typography.Text>
                       <Button 
                         size='small' 
@@ -1520,7 +1654,7 @@ export default function AiAgentSettings() {
                       >
                         Lấy mô hình thực tế
                       </Button>
-                    </Space>
+                    </div>
                   }
                   help='Model này sẽ được dùng khi hệ thống tự động mượn key này để vượt rào (fallback).'
                 >

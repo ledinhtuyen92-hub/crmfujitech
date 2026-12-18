@@ -1,7 +1,5 @@
 import {
-  CheckCircleOutlined,
   ClockCircleOutlined,
-  CloseCircleOutlined,
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
@@ -15,6 +13,7 @@ import {
   SearchOutlined,
   SyncOutlined,
   ThunderboltOutlined,
+  WarningOutlined,
 } from '@ant-design/icons'
 import {
   Alert,
@@ -35,7 +34,6 @@ import {
   Select,
   Space,
   Spin,
-  Statistic,
   Switch,
   Table,
   Tabs,
@@ -47,6 +45,7 @@ import {
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import api from '../utils/api'
+import { useResponsive } from '../hooks/useResponsive'
 
 const { Title, Text, Paragraph } = Typography
 const { Option } = Select
@@ -55,6 +54,7 @@ const { TextArea } = Input
 const FB_BLUE = '#1877f2'
 
 export default function FacebookAutoBotPage() {
+  const { isMobile } = useResponsive()
   const [pages, setPages] = useState([])
   const [selectedPageId, setSelectedPageId] = useState(null)
   const [pageConfig, setPageConfig] = useState(null)
@@ -469,49 +469,52 @@ export default function FacebookAutoBotPage() {
   const hasAiAgent = !!(activeAiAgentName || pageConfig?.ai_agent || selectedPage?.ai_agent)
 
   return (
-    <div style={{ padding: '0 8px 32px 8px' }}>
+    <div style={{ padding: isMobile ? 0 : '0 8px 32px 8px' }}>
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <Card
         style={{
-          borderRadius: 16,
-          marginBottom: 20,
+          borderRadius: isMobile ? 14 : 16,
+          marginBottom: isMobile ? 12 : 20,
           background: 'linear-gradient(135deg, #ffffff 0%, #f0f7ff 100%)',
           border: '1px solid #dbeafe',
           boxShadow: '0 4px 16px rgba(24, 119, 242, 0.06)',
         }}
-        bodyStyle={{ padding: '20px 24px' }}
+        styles={{ body: { padding: isMobile ? 14 : '20px 24px' } }}
       >
-        <Row gutter={[16, 16]} align="middle" justify="space-between">
+        <Row gutter={isMobile ? [12, 12] : [16, 16]} align="middle" justify="space-between">
           <Col xs={24} md={14}>
-            <Space align="start" size={16}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 12 : 16 }}>
               <div
                 style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 14,
+                  width: isMobile ? 42 : 52,
+                  height: isMobile ? 42 : 52,
+                  borderRadius: isMobile ? 12 : 14,
                   background: 'linear-gradient(135deg, #1877f2 0%, #0c57c4 100%)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   boxShadow: '0 8px 16px rgba(24, 119, 242, 0.25)',
+                  flexShrink: 0,
                 }}
               >
-                <RobotOutlined style={{ fontSize: 28, color: '#fff' }} />
+                <RobotOutlined style={{ fontSize: isMobile ? 22 : 28, color: '#fff' }} />
               </div>
-              <div>
-                <Title level={3} style={{ margin: 0, fontWeight: 700, color: '#0f172a' }}>
-                  Tự động hóa Fanpage (Facebook Auto Bot)
-                </Title>
-                <Text type="secondary" style={{ fontSize: 13 }}>
-                  Tự động Like, trả lời bình luận công khai, gửi tin nhắn riêng (Private Reply), bắt Post ID tự động và tích hợp Trợ lý AI.
+              <div style={{ minWidth: 0, flex: 1 }}>
+                {!isMobile && (
+                  <Title level={3} style={{ margin: 0, fontWeight: 700, color: '#0f172a' }}>
+                    Tự động hóa Fanpage (Facebook Auto Bot)
+                  </Title>
+                )}
+                <Text type="secondary" style={{ fontSize: isMobile ? 12.5 : 13, lineHeight: 1.45, display: 'block' }}>
+                  Tự động Like, trả lời bình luận công khai, gửi Private Reply, bắt Post ID và tích hợp Trợ lý AI.
                 </Text>
               </div>
-            </Space>
+            </div>
           </Col>
 
           {/* Chọn Fanpage */}
-          <Col xs={24} md={10} style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Space direction="vertical" size={4} style={{ width: '100%', maxWidth: 360 }}>
+          <Col xs={24} md={10} style={{ display: 'flex', justifyContent: isMobile ? 'stretch' : 'flex-end' }}>
+            <Space direction="vertical" size={4} style={{ width: '100%', maxWidth: isMobile ? '100%' : 360 }}>
               <Text strong style={{ fontSize: 13, color: '#475569' }}>
                 Chọn Fanpage cấu hình:
               </Text>
@@ -570,8 +573,8 @@ export default function FacebookAutoBotPage() {
         <Tabs
           activeKey={activeTab}
           onChange={(k) => setActiveTab(k)}
-          type="card"
-          size="large"
+          type={isMobile ? 'line' : 'card'}
+          size={isMobile ? 'middle' : 'large'}
           style={{ marginBottom: 16 }}
           items={[
             {
@@ -661,12 +664,12 @@ export default function FacebookAutoBotPage() {
                             <div style={{ marginTop: 4 }}>
                               <div>Sử dụng Trợ lý AI của Fanpage để trả lời thông minh và xin SĐT tự động khi không khớp từ khóa.</div>
                               {hasAiAgent ? (
-                                <Tag color="blue" style={{ marginTop: 6, borderRadius: 4, padding: '2px 8px' }}>
-                                  🤖 Trợ lý AI liên kết: <strong>{activeAiAgentName || 'CSKH Facebook & Zalo'}</strong>
+                                <Tag color="blue" icon={<RobotOutlined />} style={{ marginTop: 6, borderRadius: 4, padding: '2px 8px', whiteSpace: 'normal' }}>
+                                  Trợ lý AI: <strong>{activeAiAgentName || 'CSKH Facebook & Zalo'}</strong>
                                 </Tag>
                               ) : (
-                                <Tag color="warning" style={{ marginTop: 6, borderRadius: 4, padding: '2px 8px' }}>
-                                  ⚠️ Chưa chọn Trợ lý AI (Có thể chọn tại menu Cấu hình Fanpage)
+                                <Tag color="warning" icon={<WarningOutlined />} style={{ marginTop: 6, borderRadius: 4, padding: '2px 8px', whiteSpace: 'normal' }}>
+                                  Chưa chọn Trợ lý AI (Có thể chọn tại Cấu hình Fanpage)
                                 </Tag>
                               )}
                             </div>
@@ -794,14 +797,15 @@ export default function FacebookAutoBotPage() {
                           </Form.Item>
                         </Card>
 
-                        <div style={{ textAlign: 'right' }}>
+                        <div style={{ textAlign: isMobile ? 'center' : 'right' }}>
                           <Button
                             type="primary"
                             htmlType="submit"
                             icon={<SaveOutlined />}
                             loading={savingFallback}
                             size="large"
-                            style={{ borderRadius: 8, background: FB_BLUE }}
+                            block={isMobile}
+                            style={{ borderRadius: isMobile ? 10 : 8, background: FB_BLUE, height: 42 }}
                           >
                             Lưu Cấu Hình Mặc Định
                           </Button>
@@ -824,38 +828,125 @@ export default function FacebookAutoBotPage() {
               children: (
                 <Card
                   title={
-                    <Space>
-                      <span>Danh sách Cấu hình theo Bài viết (Ưu tiên số 1)</span>
-                      <Tooltip title="Khi có bình luận trên bài viết này, Bot sẽ áp dụng quy tắc này trước tiên, bỏ qua các từ khóa chung.">
-                        <Tag color="cyan">Tầng 1 - Ưu tiên cao nhất</Tag>
-                      </Tooltip>
-                    </Space>
+                    <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', gap: 10 }}>
+                      <Space wrap size={6}>
+                        <span>Cấu hình theo Bài viết</span>
+                        <Tag color="cyan" style={{ margin: 0 }}>Tầng 1 - Ưu tiên 1</Tag>
+                      </Space>
+                      {!isMobile ? null : (
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <Button
+                            icon={<SyncOutlined spin={scanningComments} />}
+                            loading={scanningComments}
+                            onClick={handleScanComments}
+                            style={{ borderRadius: 8, flex: '1 1 auto' }}
+                          >
+                            Quét & Phản hồi
+                          </Button>
+                          <Button
+                            type="primary"
+                            icon={<PlusOutlined />}
+                            onClick={() => openPostRuleModal()}
+                            style={{ borderRadius: 8, background: FB_BLUE, flex: '1 1 auto' }}
+                          >
+                            Thêm Bài Viết
+                          </Button>
+                        </div>
+                      )}
+                    </div>
                   }
                   style={{ borderRadius: 14 }}
                   extra={
-                    <Space>
-                      <Tooltip title="Quét các bình luận mới trên các bài viết đã cài đặt và áp dụng trả lời ngay lập tức">
+                    !isMobile && (
+                      <Space>
+                        <Tooltip title="Quét các bình luận mới trên các bài viết đã cài đặt và áp dụng trả lời ngay lập tức">
+                          <Button
+                            icon={<SyncOutlined spin={scanningComments} />}
+                            loading={scanningComments}
+                            onClick={handleScanComments}
+                            style={{ borderRadius: 8 }}
+                          >
+                            Quét & Phản hồi ngay
+                          </Button>
+                        </Tooltip>
                         <Button
-                          icon={<SyncOutlined spin={scanningComments} />}
-                          loading={scanningComments}
-                          onClick={handleScanComments}
-                          style={{ borderRadius: 8 }}
+                          type="primary"
+                          icon={<PlusOutlined />}
+                          onClick={() => openPostRuleModal()}
+                          style={{ borderRadius: 8, background: FB_BLUE }}
                         >
-                          Quét & Phản hồi ngay
+                          Thêm Cấu Hình Bài Viết
                         </Button>
-                      </Tooltip>
-                      <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        onClick={() => openPostRuleModal()}
-                        style={{ borderRadius: 8, background: FB_BLUE }}
-                      >
-                        Thêm Cấu Hình Bài Viết
-                      </Button>
-                    </Space>
+                      </Space>
+                    )
                   }
                 >
+                  {isMobile ? (
+                    <List
+                      split={false}
+                      dataSource={postRules}
+                      loading={loadingPostRules}
+                      pagination={{ pageSize: 10, size: 'small' }}
+                      renderItem={(r) => (
+                        <List.Item
+                          style={{
+                            padding: 12,
+                            marginBottom: 10,
+                            borderRadius: 12,
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            display: 'block',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <Text strong style={{ fontSize: 14.5 }}>{r.post_note || 'Bài viết'}</Text>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                                {r.post_id_list.split(/[, \n]+/).filter(Boolean).map((id, idx) => (
+                                  <Tag key={idx} color="blue" style={{ margin: 0, fontSize: 11 }}>#{id}</Tag>
+                                ))}
+                              </div>
+                            </div>
+                            <Switch
+                              checked={r.is_active}
+                              size="small"
+                              onChange={(checked) => handleTogglePostRuleActive(r, checked)}
+                            />
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
+                            {r.keywords ? (
+                              r.keywords.split(',').map((kw, i) => (
+                                <Tag key={i} color="orange" style={{ margin: 0 }}>{kw.trim()}</Tag>
+                              ))
+                            ) : (
+                              <Tag color="green" style={{ margin: 0 }}>Mọi bình luận</Tag>
+                            )}
+                            {r.enable_like && <Tag color="blue" icon={<LikeOutlined />} style={{ margin: 0 }}>Tự Like</Tag>}
+                          </div>
+                          {(r.comment_reply || r.private_message) && (
+                            <div style={{ fontSize: 12.5, color: '#475569', background: '#fff', padding: '8px 10px', borderRadius: 8, border: '1px solid #e2e8f0', marginBottom: 10 }}>
+                              {r.comment_reply && <div style={{ marginBottom: r.private_message ? 4 : 0 }}><b>Reply CMT:</b> {r.comment_reply}</div>}
+                              {r.private_message && <div><b>Inbox riêng:</b> {r.private_message}</div>}
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                            <Button size="small" icon={<EditOutlined />} onClick={() => openPostRuleModal(r)} style={{ borderRadius: 8 }}>Sửa</Button>
+                            <Popconfirm
+                              title="Bạn có chắc chắn muốn xóa cấu hình bài viết này?"
+                              onConfirm={() => handleDeletePostRule(r.id)}
+                              okText="Xóa"
+                              cancelText="Hủy"
+                              okButtonProps={{ danger: true }}
+                            >
+                              <Button size="small" danger icon={<DeleteOutlined />} style={{ borderRadius: 8 }}>Xóa</Button>
+                            </Popconfirm>
+                          </div>
+                        </List.Item>
+                      )}
+                    />
+                  ) : (
                   <Table
+                    scroll={{ x: 'max-content' }}
                     dataSource={postRules}
                     rowKey="id"
                     loading={loadingPostRules}
@@ -951,6 +1042,7 @@ export default function FacebookAutoBotPage() {
                       },
                     ]}
                   />
+                  )}
                 </Card>
               ),
             },
@@ -966,24 +1058,99 @@ export default function FacebookAutoBotPage() {
               children: (
                 <Card
                   title={
-                    <Space>
-                      <span>Danh sách Quy tắc Từ Khóa (Ưu tiên số 2)</span>
-                      <Tag color="orange">Tầng 2</Tag>
-                    </Space>
+                    <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', gap: 10 }}>
+                      <Space wrap size={6}>
+                        <span>Quy tắc Từ Khóa</span>
+                        <Tag color="orange" style={{ margin: 0 }}>Tầng 2</Tag>
+                      </Space>
+                      {isMobile && (
+                        <Button
+                          type="primary"
+                          icon={<PlusOutlined />}
+                          onClick={() => openKeywordRuleModal()}
+                          block
+                          style={{ borderRadius: 8, background: FB_BLUE }}
+                        >
+                          Thêm Quy Tắc Từ Khóa
+                        </Button>
+                      )}
+                    </div>
                   }
                   style={{ borderRadius: 14 }}
                   extra={
-                    <Button
-                      type="primary"
-                      icon={<PlusOutlined />}
-                      onClick={() => openKeywordRuleModal()}
-                      style={{ borderRadius: 8, background: FB_BLUE }}
-                    >
-                      Thêm Quy Tắc Từ Khóa
-                    </Button>
+                    !isMobile && (
+                      <Button
+                        type="primary"
+                        icon={<PlusOutlined />}
+                        onClick={() => openKeywordRuleModal()}
+                        style={{ borderRadius: 8, background: FB_BLUE }}
+                      >
+                        Thêm Quy Tắc Từ Khóa
+                      </Button>
+                    )
                   }
                 >
+                  {isMobile ? (
+                    <List
+                      split={false}
+                      dataSource={keywordRules}
+                      loading={loadingKeywordRules}
+                      pagination={{ pageSize: 10, size: 'small' }}
+                      renderItem={(r) => (
+                        <List.Item
+                          style={{
+                            padding: 12,
+                            marginBottom: 10,
+                            borderRadius: 12,
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            display: 'block',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, flex: 1 }}>
+                              {Array.isArray(r.keywords) ? r.keywords.map((kw, i) => (
+                                <Tag key={i} color="volcano" style={{ margin: 0 }}>{kw}</Tag>
+                              )) : <Tag color="volcano" style={{ margin: 0 }}>{String(r.keywords)}</Tag>}
+                            </div>
+                            <Switch
+                              checked={r.is_active}
+                              size="small"
+                              onChange={(checked) => handleToggleKeywordRuleActive(r, checked)}
+                            />
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
+                            {r.match_type === 'exact'
+                              ? <Tag color="purple" style={{ margin: 0 }}>Khớp chính xác</Tag>
+                              : <Tag color="geekblue" style={{ margin: 0 }}>Có chứa từ khóa</Tag>}
+                            {r.use_for_inbox
+                              ? <Tag color="success" style={{ margin: 0 }}>Áp dụng cả Inbox</Tag>
+                              : <Tag color="default" style={{ margin: 0 }}>Chỉ Comment</Tag>}
+                          </div>
+                          {(r.comment_reply || r.private_message) && (
+                            <div style={{ fontSize: 12.5, color: '#475569', background: '#fff', padding: '8px 10px', borderRadius: 8, border: '1px solid #e2e8f0', marginBottom: 10 }}>
+                              {r.comment_reply && <div style={{ marginBottom: r.private_message ? 4 : 0 }}><b>Reply CMT:</b> {r.comment_reply}</div>}
+                              {r.private_message && <div><b>Inbox riêng:</b> {r.private_message}</div>}
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                            <Button size="small" icon={<EditOutlined />} onClick={() => openKeywordRuleModal(r)} style={{ borderRadius: 8 }}>Sửa</Button>
+                            <Popconfirm
+                              title="Bạn có chắc chắn muốn xóa quy tắc từ khóa này?"
+                              onConfirm={() => handleDeleteKeywordRule(r.id)}
+                              okText="Xóa"
+                              cancelText="Hủy"
+                              okButtonProps={{ danger: true }}
+                            >
+                              <Button size="small" danger icon={<DeleteOutlined />} style={{ borderRadius: 8 }}>Xóa</Button>
+                            </Popconfirm>
+                          </div>
+                        </List.Item>
+                      )}
+                    />
+                  ) : (
                   <Table
+                    scroll={{ x: 'max-content' }}
                     dataSource={keywordRules}
                     rowKey="id"
                     loading={loadingKeywordRules}
@@ -1073,6 +1240,7 @@ export default function FacebookAutoBotPage() {
                       },
                     ]}
                   />
+                  )}
                 </Card>
               ),
             },
@@ -1087,24 +1255,24 @@ export default function FacebookAutoBotPage() {
               children: (
                 <Card
                   title={
-                    <Row gutter={[16, 16]} align="middle" style={{ width: '100%' }}>
+                    <Row gutter={[12, 12]} align="middle" style={{ width: '100%', padding: isMobile ? '4px 0' : 0 }}>
                       <Col xs={24} md={6}>
-                        <Space>
+                        <Space wrap size={6}>
                           <span style={{ fontWeight: 600 }}>Nhật ký tương tác Bot</span>
-                          <Tag color="blue">{totalLogs} bản ghi</Tag>
+                          <Tag color="blue" style={{ margin: 0 }}>{totalLogs} bản ghi</Tag>
                           <Tooltip title="Hệ thống tự động xóa các log cũ hơn 90 ngày vào 03:30 sáng hàng ngày để database luôn tinh gọn và nhanh chóng.">
-                            <Tag color="cyan" style={{ cursor: 'pointer' }}>Lưu 90 ngày</Tag>
+                            <Tag color="cyan" style={{ cursor: 'pointer', margin: 0 }}>Lưu 90 ngày</Tag>
                           </Tooltip>
                         </Space>
                       </Col>
-                      <Col xs={24} md={18} style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                        <Space wrap style={{ textAlign: 'left' }}>
+                      <Col xs={24} md={18} style={{ display: 'flex', justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, width: isMobile ? '100%' : 'auto' }}>
                           <Select
                             placeholder="Loại tương tác"
                             allowClear
                             value={logFilterEventType || undefined}
                             onChange={(val) => setLogFilterEventType(val || '')}
-                            style={{ width: 140, textAlign: 'left' }}
+                            style={{ width: isMobile ? 'calc(50% - 4px)' : 140, textAlign: 'left' }}
                           >
                             <Option value="comment">Bình luận</Option>
                             <Option value="message">Tin nhắn</Option>
@@ -1114,7 +1282,7 @@ export default function FacebookAutoBotPage() {
                             allowClear
                             value={logFilterStatus || undefined}
                             onChange={(val) => setLogFilterStatus(val || '')}
-                            style={{ width: 160, textAlign: 'left' }}
+                            style={{ width: isMobile ? 'calc(50% - 4px)' : 160, textAlign: 'left' }}
                           >
                             <Option value="success">Thành công</Option>
                             <Option value="skipped_cooldown">Bỏ qua (Cooldown)</Option>
@@ -1126,17 +1294,17 @@ export default function FacebookAutoBotPage() {
                             value={logSearchQuery}
                             onChange={(e) => setLogSearchQuery(e.target.value)}
                             onPressEnter={fetchLogs}
-                            style={{ width: 200, textAlign: 'left' }}
+                            style={{ width: isMobile ? '100%' : 200, textAlign: 'left' }}
                           />
                           <Button
                             icon={<SyncOutlined spin={scanningComments} />}
                             onClick={handleScanComments}
                             loading={scanningComments}
-                            style={{ borderColor: '#10b981', color: '#10b981' }}
+                            style={{ borderColor: '#10b981', color: '#10b981', flex: isMobile ? '1 1 auto' : 'none' }}
                           >
-                            Quét bình luận mới
+                            Quét bình luận
                           </Button>
-                          <Button icon={<ReloadOutlined />} onClick={fetchLogs} loading={loadingLogs}>
+                          <Button icon={<ReloadOutlined />} onClick={fetchLogs} loading={loadingLogs} style={{ flex: isMobile ? '1 1 auto' : 'none' }}>
                             Làm mới
                           </Button>
                           <Popconfirm
@@ -1146,11 +1314,11 @@ export default function FacebookAutoBotPage() {
                             cancelText="Hủy"
                             okButtonProps={{ danger: true }}
                           >
-                            <Button danger icon={<DeleteOutlined />}>
+                            <Button danger icon={<DeleteOutlined />} style={{ flex: isMobile ? '1 1 auto' : 'none' }}>
                               Xóa lịch sử
                             </Button>
                           </Popconfirm>
-                        </Space>
+                        </div>
                       </Col>
                     </Row>
                   }
@@ -1167,11 +1335,51 @@ export default function FacebookAutoBotPage() {
                     }}
                     message={
                       <span>
-                        <strong>Chính sách lưu trữ:</strong> Hệ thống tự động ghi nhận toàn bộ hoạt động của Bot để đối soát và chống phản hồi trùng lặp. Các bản ghi <strong>cũ hơn 90 ngày</strong> sẽ được tự động xóa định kỳ vào <strong>03:30 sáng hàng ngày</strong> nhằm giữ cơ sở dữ liệu luôn tinh gọn và vận hành mượt mà.
+                        <strong>Chính sách lưu trữ:</strong> Hệ thống tự động ghi nhận toàn bộ hoạt động của Bot để đối soát và chống phản hồi trùng lặp. Các bản ghi <strong>cũ hơn 90 ngày</strong> sẽ được tự động xóa định kỳ vào <strong>03:30 sáng hàng ngày</strong>.
                       </span>
                     }
                   />
+                  {isMobile ? (
+                    <List
+                      split={false}
+                      dataSource={logs}
+                      loading={loadingLogs}
+                      pagination={{ pageSize: 20, size: 'small' }}
+                      renderItem={(r) => (
+                        <List.Item
+                          style={{
+                            padding: 12,
+                            marginBottom: 8,
+                            borderRadius: 12,
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            display: 'block',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                            <Text strong style={{ fontSize: 13.5 }}>{r.customer_name || 'Ẩn danh'}</Text>
+                            {r.status === 'success' ? <Tag color="success" style={{ margin: 0 }}>Thành công</Tag>
+                              : r.status === 'skipped_cooldown' ? <Tag color="warning" style={{ margin: 0 }}>Cooldown 5s</Tag>
+                              : <Tag color="error" style={{ margin: 0 }}>Lỗi</Tag>}
+                          </div>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                            <Tag color={r.event_type === 'comment' ? 'cyan' : 'blue'} style={{ margin: 0 }}>
+                              {r.event_type === 'comment' ? 'Bình luận' : 'Tin nhắn'}
+                            </Tag>
+                            <Tag color="geekblue" style={{ margin: 0 }}>{r.action_taken}</Tag>
+                          </div>
+                          <div style={{ fontSize: 12.5, color: '#334155', wordBreak: 'break-word', marginBottom: 4 }}>
+                            {r.trigger_content || '[Trống]'}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                            {dayjs(r.created_at).format('DD/MM/YYYY HH:mm:ss')} {r.details ? `• ${r.details}` : ''}
+                          </div>
+                        </List.Item>
+                      )}
+                    />
+                  ) : (
                   <Table
+                    scroll={{ x: 'max-content' }}
                     dataSource={logs}
                     rowKey="id"
                     loading={loadingLogs}
@@ -1248,6 +1456,7 @@ export default function FacebookAutoBotPage() {
                       },
                     ]}
                   />
+                  )}
                 </Card>
               ),
             },
@@ -1261,7 +1470,8 @@ export default function FacebookAutoBotPage() {
         open={postRuleModalVisible}
         onCancel={() => setPostRuleModalVisible(false)}
         onOk={() => postRuleForm.submit()}
-        width={720}
+        width={isMobile ? '96vw' : 720}
+        styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}
         destroyOnClose
       >
         <Form form={postRuleForm} layout="vertical" onFinish={handleSavePostRule} style={{ marginTop: 16 }}>
@@ -1271,37 +1481,61 @@ export default function FacebookAutoBotPage() {
                 name="post_id_list"
                 label={<Text strong>Danh sách ID Bài viết (Post ID):</Text>}
                 rules={[{ required: true, message: 'Vui lòng nhập ít nhất 1 Post ID' }]}
-                extra="Nhập ID bài viết hoặc sử dụng 2 công cụ bên cạnh để lấy tự động."
+                extra="Nhập ID bài viết hoặc sử dụng 2 công cụ bên dưới để lấy tự động."
               >
-                <Input
-                  placeholder="VD: 123456789, 987654321..."
-                  addonAfter={
-                    <Space size={4}>
-                      <Tooltip title="Chọn từ danh sách 25 bài viết mới nhất trên Fanpage">
-                        <Button
-                          type="link"
-                          size="small"
-                          icon={<EyeOutlined />}
-                          onClick={openPublishedPostsModal}
-                        >
-                          Chọn từ Page
-                        </Button>
-                      </Tooltip>
-                      <Tooltip title="Lắng nghe comment POSTID trên bài viết Facebook">
-                        <Button
-                          type="link"
-                          size="small"
-                          icon={<RadarChartOutlined />}
-                          onClick={startRadarCapture}
-                          style={{ color: '#16a34a' }}
-                        >
-                          Lấy ID Tự Động (POSTID)
-                        </Button>
-                      </Tooltip>
-                    </Space>
-                  }
-                />
+                {isMobile ? (
+                  <Input placeholder="VD: 123456789, 987654321..." />
+                ) : (
+                  <Input
+                    placeholder="VD: 123456789, 987654321..."
+                    addonAfter={
+                      <Space size={4}>
+                        <Tooltip title="Chọn từ danh sách 25 bài viết mới nhất trên Fanpage">
+                          <Button
+                            type="link"
+                            size="small"
+                            icon={<EyeOutlined />}
+                            onClick={openPublishedPostsModal}
+                          >
+                            Chọn từ Page
+                          </Button>
+                        </Tooltip>
+                        <Tooltip title="Lắng nghe comment POSTID trên bài viết Facebook">
+                          <Button
+                            type="link"
+                            size="small"
+                            icon={<RadarChartOutlined />}
+                            onClick={startRadarCapture}
+                            style={{ color: '#16a34a' }}
+                          >
+                            Lấy ID Tự Động (POSTID)
+                          </Button>
+                        </Tooltip>
+                      </Space>
+                    }
+                  />
+                )}
               </Form.Item>
+              {isMobile && (
+                <div style={{ display: 'flex', gap: 8, marginTop: -8, marginBottom: 14, flexWrap: 'wrap' }}>
+                  <Button
+                    size="small"
+                    icon={<EyeOutlined />}
+                    onClick={openPublishedPostsModal}
+                    style={{ flex: 1, borderRadius: 8 }}
+                  >
+                    Chọn từ Page
+                  </Button>
+                  <Button
+                    size="small"
+                    icon={<RadarChartOutlined />}
+                    onClick={startRadarCapture}
+                    style={{ color: '#16a34a', borderColor: '#86efac', flex: 1, borderRadius: 8 }}
+                  >
+                    Lấy ID (POSTID)
+                  </Button>
+                </div>
+              )}
             </Col>
 
             <Col span={24}>
@@ -1340,13 +1574,13 @@ export default function FacebookAutoBotPage() {
               </Form.Item>
             </Col>
 
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="enable_like" valuePropName="checked" label="Tự động Like bình luận:">
                 <Switch checkedChildren="Bật" unCheckedChildren="Tắt" />
               </Form.Item>
             </Col>
 
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="is_active" valuePropName="checked" label="Trạng thái quy tắc:">
                 <Switch checkedChildren="Hoạt động" unCheckedChildren="Tạm dừng" />
               </Form.Item>
@@ -1361,7 +1595,8 @@ export default function FacebookAutoBotPage() {
         open={publishedPostsModalVisible}
         onCancel={() => setPublishedPostsModalVisible(false)}
         footer={null}
-        width={760}
+        width={isMobile ? '96vw' : 760}
+        styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}
       >
         <Spin spinning={loadingPosts}>
           <List
@@ -1425,7 +1660,7 @@ export default function FacebookAutoBotPage() {
             Đóng
           </Button>,
         ]}
-        width={540}
+        width={isMobile ? '96vw' : 540}
         destroyOnClose
       >
         <div style={{ textAlign: 'center', padding: '24px 0' }}>
@@ -1467,7 +1702,8 @@ export default function FacebookAutoBotPage() {
         open={keywordRuleModalVisible}
         onCancel={() => setKeywordRuleModalVisible(false)}
         onOk={() => keywordRuleForm.submit()}
-        width={680}
+        width={isMobile ? '96vw' : 680}
+        styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}
         destroyOnClose
       >
         <Form form={keywordRuleForm} layout="vertical" onFinish={handleSaveKeywordRule} style={{ marginTop: 16 }}>

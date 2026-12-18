@@ -1423,27 +1423,31 @@ export default function FacebookInboxPage() {
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, flex: 1 }}>
       {/* Header */}
       {(!isMobile || !selectedLead) && (
-      <div style={{ padding: '10px 16px', background: token.colorBgContainer, borderBottom: `1px solid ${token.colorBorderSecondary}`, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
-        <span style={{ fontSize: 22, color: '#1877f2', fontWeight: 900, flexShrink: 0 }}>𝐟</span>
-        <span style={{ fontWeight: 700, fontSize: 15, flexShrink: 0 }}>Facebook Inbox</span>
+      <div style={{ padding: isMobile ? '8px 12px' : '10px 16px', background: token.colorBgContainer, borderBottom: `1px solid ${token.colorBorderSecondary}`, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
+        {!isMobile && (
+          <>
+            <span style={{ fontSize: 22, color: '#1877f2', fontWeight: 900, flexShrink: 0 }}>𝐟</span>
+            <span style={{ fontWeight: 700, fontSize: 15, flexShrink: 0 }}>Facebook Inbox</span>
+          </>
+        )}
         {pages.length > 1 && (
           <Select
             value={selectedPage}
             onChange={setSelectedPage}
-            style={{ width: 170, flexShrink: 0 }}
+            style={{ width: isMobile ? '100%' : 170, flexShrink: 0 }}
             size="small"
           >
-            <Select.Option value="all">🔀 Tất cả Trang</Select.Option>
+            <Select.Option value="all">Tất cả Trang</Select.Option>
             {pages.map(p => (
               <Select.Option key={p.id} value={p.id}>{p.page_name}</Select.Option>
             ))}
           </Select>
         )}
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ marginLeft: isMobile ? 0 : 'auto', width: isMobile ? '100%' : 'auto', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: isMobile ? 'space-between' : 'flex-end' }}>
           {currentPage && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: 16, background: currentPage.is_ai_active ? '#dcfce7' : '#fee2e2', padding: '4px 12px', borderRadius: 20, border: `1px solid ${currentPage.is_ai_active ? '#bbf7d0' : '#fecaca'}` }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: isMobile ? 0 : 12, background: currentPage.is_ai_active ? '#dcfce7' : '#fee2e2', padding: '4px 10px', borderRadius: 20, border: `1px solid ${currentPage.is_ai_active ? '#bbf7d0' : '#fecaca'}` }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: currentPage.is_ai_active ? '#16a34a' : '#ef4444', display: 'flex', alignItems: 'center', gap: 4 }}>
-                {currentPage.is_ai_active ? <><RobotOutlined /> AI Đang Bật</> : <><StopOutlined /> AI Đang Tắt</>}
+                {currentPage.is_ai_active ? <><RobotOutlined /> AI Bật</> : <><StopOutlined /> AI Tắt</>}
               </span>
               <Switch
                 size="small"
@@ -1453,10 +1457,11 @@ export default function FacebookInboxPage() {
               />
             </div>
           )}
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginLeft: isMobile ? 'auto' : 0 }}>
           {!canViewAllInbox && (
             <Tooltip title="Bạn đang ở chế độ 'Giỏ của tôi': Chỉ thấy hội thoại chưa phân công + hội thoại được giao cho bạn. Liên hệ Admin để được cấp quyền xem toàn bộ.">
               <Tag color="blue" style={{ borderRadius: 20, cursor: 'default', fontWeight: 600, fontSize: 11, margin: 0 }}>
-                🧑 Giỏ của tôi
+                Giỏ của tôi
               </Tag>
             </Tooltip>
           )}
@@ -1466,7 +1471,7 @@ export default function FacebookInboxPage() {
             icon={<ReloadOutlined />}
             onClick={handleScanAllPhones}
           >
-            Quét tất cả liên hệ
+            {isMobile ? 'Quét SĐT' : 'Quét tất cả liên hệ'}
           </Button>
           {canSyncHistory && (
             <Button
@@ -1479,7 +1484,7 @@ export default function FacebookInboxPage() {
                 setSyncModal(true)
               }}
             >
-              Đồng bộ lịch sử
+              {isMobile ? 'Đồng bộ' : 'Đồng bộ lịch sử'}
             </Button>
           )}
           <Button
@@ -1491,7 +1496,7 @@ export default function FacebookInboxPage() {
               setQuickMediaModal(true)
             }}
           >
-            Thư viện mẫu
+            {isMobile ? 'Mẫu' : 'Thư viện mẫu'}
           </Button>
           {!isMobile && (
             <>
@@ -1501,7 +1506,7 @@ export default function FacebookInboxPage() {
                 danger={hasUnreadOnly}
                 onClick={() => setHasUnreadOnly(!hasUnreadOnly)}
               >
-                {hasUnreadOnly ? '🔴 Chưa đọc' : 'Chưa đọc'}
+                {hasUnreadOnly ? 'Chưa đọc' : 'Chưa đọc'}
               </Button>
               <Button
                 size="small"
@@ -1528,7 +1533,7 @@ export default function FacebookInboxPage() {
                 onClick={() => setIsArchivedOnly(!isArchivedOnly)}
                 style={isArchivedOnly ? { background: '#f97316', borderColor: '#f97316' } : {}}
               >
-                {isArchivedOnly ? 'Lead rác (đã ẩn)' : '🗑️ Kho rác'}
+                {isArchivedOnly ? 'Lead rác (đã ẩn)' : 'Kho rác'}
               </Button>
             </>
           )}
@@ -1549,6 +1554,7 @@ export default function FacebookInboxPage() {
             </Button>
           </Popconfirm>
           <Button size="small" icon={<ReloadOutlined />} onClick={() => fetchLeads()} title="Làm mới" />
+          </div>
         </div>
       </div>
       )}
@@ -2114,7 +2120,7 @@ export default function FacebookInboxPage() {
               </div>
 
               {/* Message input & toolbar */}
-              <div style={{ padding: '10px 14px', borderTop: '1px solid #e5e7eb', background: '#fff', flexShrink: 0 }}>
+              <div style={{ padding: isMobile ? '8px 12px calc(10px + env(safe-area-inset-bottom, 0px))' : '10px 14px', borderTop: '1px solid #e5e7eb', background: '#fff', flexShrink: 0 }}>
                 {/* Hàng ngang phía trên khung nhập chat (3 nút biểu tượng icon: Yêu cầu SĐT, Yêu cầu Email, Văn bản mẫu) */}
                 <div style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center' }}>
                   <Tooltip title="Yêu cầu khách chia sẻ số điện thoại" placement="top">

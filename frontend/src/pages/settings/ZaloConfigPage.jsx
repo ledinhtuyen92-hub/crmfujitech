@@ -4,9 +4,9 @@ import {
   message, Modal, Popconfirm, Row, Select, Space, Switch, Table, Tag, Tooltip, Typography
 } from 'antd'
 import {
-  ApiOutlined, CheckCircleFilled, CheckCircleOutlined, CloseCircleOutlined,
+  ApiOutlined, CheckCircleFilled, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined,
   DeleteOutlined, DisconnectOutlined, HistoryOutlined, IdcardOutlined, InfoCircleOutlined, KeyOutlined,
-  ReloadOutlined, SettingOutlined, ShopOutlined, WarningOutlined,
+  MessageOutlined, PlusOutlined, ReloadOutlined, RobotOutlined, SettingOutlined, ShopOutlined, WarningOutlined,
 } from '@ant-design/icons'
 import api from '../../utils/api'
 import { useAuth } from '../../contexts/AuthContext'
@@ -290,81 +290,100 @@ export default function ZaloConfigPage() {
   }
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto', overflowX: 'hidden', padding: isMobile ? '0 8px' : 0 }}>
-      <Row justify="space-between" align="middle" gutter={[16, 16]} style={{ marginBottom: 24 }}>
-        <Col xs={24} md={14}>
-          <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <ApiOutlined style={{ color: '#0068ff' }} />
-            <span>Cấu hình Zalo OA</span>
-          </Title>
-          <Text type="secondary" style={{ display: 'block', marginTop: 4 }}>Kết nối Official Account Zalo để nhận Lead và gửi ZNS tự động</Text>
-        </Col>
-        <Col xs={24} md={10} style={{ display: 'flex', justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
-          <Space wrap>
-            <Button
-              type="primary"
-              icon={<SettingOutlined />}
-              onClick={() => handleOpenModal(null, true)}
-              style={{ background: '#0068ff', borderColor: '#0068ff', borderRadius: 16 }}
-            >
-              + Thêm Zalo OA mới
-            </Button>
-          </Space>
-        </Col>
-      </Row>
+    <div style={{ maxWidth: 1200, margin: '0 auto', overflowX: 'hidden' }}>
+      {isMobile ? (
+        <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Text type="secondary" style={{ fontSize: 13, lineHeight: 1.45 }}>
+            Kết nối Official Account Zalo để nhận Lead và gửi ZNS tự động
+          </Text>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            size="large"
+            block
+            onClick={() => handleOpenModal(null, true)}
+            style={{ background: '#0068ff', borderColor: '#0068ff', borderRadius: 10, height: 42, fontWeight: 600 }}
+          >
+            Thêm Zalo OA mới
+          </Button>
+        </div>
+      ) : (
+        <Row justify="space-between" align="middle" gutter={[16, 16]} style={{ marginBottom: 24 }}>
+          <Col xs={24} md={14}>
+            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <ApiOutlined style={{ color: '#0068ff' }} />
+              <span>Cấu hình Zalo OA</span>
+            </Title>
+            <Text type="secondary" style={{ display: 'block', marginTop: 4 }}>Kết nối Official Account Zalo để nhận Lead và gửi ZNS tự động</Text>
+          </Col>
+          <Col xs={24} md={10} style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Space wrap>
+              <Button
+                type="primary"
+                icon={<SettingOutlined />}
+                onClick={() => handleOpenModal(null, true)}
+                style={{ background: '#0068ff', borderColor: '#0068ff', borderRadius: 16 }}
+              >
+                + Thêm Zalo OA mới
+              </Button>
+            </Space>
+          </Col>
+        </Row>
+      )}
 
       {configs.length === 0 && !loading ? (
-        <Card style={{ textAlign: 'center', padding: '40px 20px', borderRadius: 12 }}>
+        <Card style={{ textAlign: 'center', padding: isMobile ? '24px 14px' : '40px 20px', borderRadius: 14 }}>
           <ApiOutlined style={{ fontSize: 48, color: '#d1d5db', marginBottom: 16, display: 'block' }} />
           <Title level={5} style={{ color: '#6b7280' }}>Chưa kết nối Zalo OA</Title>
           <Paragraph type="secondary" style={{ maxWidth: 400, margin: '0 auto 20px' }}>
             Kết nối Zalo Official Account để bắt đầu nhận Lead tự động từ Zalo và gửi thông báo ZNS đến khách hàng.
           </Paragraph>
           <Button type="primary" icon={<ApiOutlined />} onClick={() => handleOpenModal(null, true)}
-            style={{ background: '#0068ff', borderColor: '#0068ff' }}>
+            style={{ background: '#0068ff', borderColor: '#0068ff', borderRadius: 10 }}>
             Kết nối ngay
           </Button>
         </Card>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 12 : 16 }}>
           {configs.map(item => (
             <Card
               key={item.id}
               style={{
-                borderRadius: 12,
+                borderRadius: isMobile ? 14 : 12,
                 border: item.is_active ? '1px solid #bbf7d0' : '1px solid #fed7aa',
               }}
-              bodyStyle={{ padding: '20px 24px' }}
+              styles={{ body: { padding: isMobile ? 14 : '20px 24px' } }}
             >
-              <Row align="middle" gutter={[16, 16]}>
+              <Row align="middle" gutter={isMobile ? [12, 12] : [16, 16]}>
                 <Col xs={24} md={12} lg={14}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                     <div style={{
-                      width: 48, height: 48, borderRadius: 12,
+                      width: 46, height: 46, borderRadius: 12,
                       background: item.is_active ? '#dcfce7' : '#fef3c7',
                       display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
                     }}>
                       {item.is_active
-                        ? <CheckCircleOutlined style={{ fontSize: 24, color: '#16a34a' }} />
-                        : <CloseCircleOutlined style={{ fontSize: 24, color: '#d97706' }} />
+                        ? <CheckCircleOutlined style={{ fontSize: 22, color: '#16a34a' }} />
+                        : <CloseCircleOutlined style={{ fontSize: 22, color: '#d97706' }} />
                       }
                     </div>
-                    <div style={{ flex: 1 }}>
-                      <Text strong style={{ fontSize: 16 }}>{item.oa_name}</Text>
-                      <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                        <Tag color={item.is_active ? 'success' : 'warning'} style={{ margin: 0 }}>
-                          {item.is_active ? '✅ Đang chạy' : '⚠️ Đã ngắt'}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Text strong style={{ fontSize: 15.5, wordBreak: 'break-word' }}>{item.oa_name}</Text>
+                      <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                        <Tag color={item.is_active ? 'success' : 'warning'} icon={item.is_active ? <CheckCircleOutlined /> : <WarningOutlined />} style={{ margin: 0, borderRadius: 6 }}>
+                          {item.is_active ? 'Đang chạy' : 'Đã ngắt'}
                         </Tag>
                         {item.is_token_near_expiry && (
-                          <Tag color="error" icon={<WarningOutlined />} style={{ margin: 0 }}>Sắp hết hạn!</Tag>
+                          <Tag color="error" icon={<WarningOutlined />} style={{ margin: 0, borderRadius: 6 }}>Sắp hết hạn!</Tag>
                         )}
-                        {item.oa_id && <Tag color="blue" style={{ margin: 0 }}>ID: {item.oa_id}</Tag>}
+                        {item.oa_id && <Tag color="blue" style={{ margin: 0, borderRadius: 6 }}>ID: {item.oa_id}</Tag>}
                         {item.use_system_config
-                          ? <Tag color="purple" style={{ margin: 0 }}>🔧 App chung</Tag>
-                          : <Tag color="orange" style={{ margin: 0 }}>⚙️ App riêng</Tag>}
+                          ? <Tag color="purple" icon={<SettingOutlined />} style={{ margin: 0, borderRadius: 6 }}>App chung</Tag>
+                          : <Tag color="orange" icon={<SettingOutlined />} style={{ margin: 0, borderRadius: 6 }}>App riêng</Tag>}
                       </div>
-                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 8, background: '#f1f5f9', padding: '4px 10px', borderRadius: 6, width: 'fit-content' }}>
-                        {item.token_expires_at_display ? `⏳ Hạn token: ${item.token_expires_at_display}` : 'Chưa có Token'}
+                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 8, background: '#f8fafc', padding: '5px 10px', borderRadius: 8, border: '1px solid #f1f5f9', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <ClockCircleOutlined />
+                        <span>{item.token_expires_at_display ? `Hạn token: ${item.token_expires_at_display}` : 'Chưa có Token'}</span>
                       </div>
                     </div>
                   </div>
@@ -377,7 +396,7 @@ export default function ZaloConfigPage() {
                           <Button
                             type="primary"
                             onClick={() => handleZaloOAuthLogin(item)}
-                            style={{ background: '#0068ff', borderColor: '#0068ff' }}
+                            style={{ background: '#0068ff', borderColor: '#0068ff', borderRadius: 8 }}
                           >
                             Lấy Token
                           </Button>
@@ -386,6 +405,7 @@ export default function ZaloConfigPage() {
                           onClick={() => handleVerifyToken(item)}
                           loading={verifying}
                           icon={<InfoCircleOutlined />}
+                          style={{ borderRadius: 8 }}
                         >
                           Kiểm tra OA
                         </Button>
@@ -393,16 +413,17 @@ export default function ZaloConfigPage() {
                           icon={<ReloadOutlined />}
                           loading={refreshing}
                           onClick={() => handleRefreshToken(item)}
+                          style={{ borderRadius: 8 }}
                         >
                           Làm mới
                         </Button>
-                        <Button icon={<SettingOutlined />} onClick={() => handleOpenModal(item, false)}>
+                        <Button icon={<SettingOutlined />} onClick={() => handleOpenModal(item, false)} style={{ borderRadius: 8 }}>
                           Sửa
                         </Button>
                         <Popconfirm
                           title={
                             <div style={{ maxWidth: 280 }}>
-                              <div style={{ fontWeight: 700, marginBottom: 4 }}>⚠️ Xác nhận ngắt kết nối?</div>
+                              <div style={{ fontWeight: 700, marginBottom: 4 }}>Xác nhận ngắt kết nối?</div>
                               <div style={{ fontSize: 13, color: '#555' }}>
                                 Zalo OA sẽ bị <b>tạm dừng nhận tin nhắn mới</b>, nhưng <b style={{ color: '#10b981' }}>toàn bộ lịch sử hội thoại được giữ nguyên</b>. Có thể khôi phục lại.
                               </div>
@@ -410,10 +431,10 @@ export default function ZaloConfigPage() {
                           }
                           onConfirm={() => handleDisconnect(item.id)}
                           okText="Ngắt kết nối" cancelText="Hủy" okType="warning"
-                          icon={null}
+                          icon={<WarningOutlined style={{ color: '#f59e0b' }} />}
                         >
                           <Tooltip title="Tạm ngắt kết nối — lịch sử tin nhắn được bảo toàn">
-                            <Button danger icon={<DisconnectOutlined />}>Ngắt kết nối</Button>
+                            <Button danger icon={<DisconnectOutlined />} style={{ borderRadius: 8 }}>Ngắt kết nối</Button>
                           </Tooltip>
                         </Popconfirm>
                       </>
@@ -423,22 +444,22 @@ export default function ZaloConfigPage() {
                           type="primary"
                           icon={<ReloadOutlined />}
                           onClick={() => handleReconnect(item.id)}
-                          style={{ background: '#10b981', borderColor: '#10b981' }}
+                          style={{ background: '#10b981', borderColor: '#10b981', borderRadius: 8 }}
                         >
                           Khôi phục
                         </Button>
                         <Button
                           type="primary"
                           onClick={() => handleZaloOAuthLogin(item)}
-                          style={{ background: '#0068ff', borderColor: '#0068ff' }}
+                          style={{ background: '#0068ff', borderColor: '#0068ff', borderRadius: 8 }}
                         >
                           Lấy Token
                         </Button>
-                        <Button icon={<SettingOutlined />} onClick={() => handleOpenModal(item, false)}>
+                        <Button icon={<SettingOutlined />} onClick={() => handleOpenModal(item, false)} style={{ borderRadius: 8 }}>
                           Sửa
                         </Button>
                         <Tooltip title="Xóa vĩnh viễn — mất toàn bộ lịch sử hội thoại, KHÔNG khôi phục được">
-                          <Button danger icon={<DeleteOutlined />} onClick={() => openDeleteModal(item)}>
+                          <Button danger icon={<DeleteOutlined />} onClick={() => openDeleteModal(item)} style={{ borderRadius: 8 }}>
                             Xóa vĩnh viễn
                           </Button>
                         </Tooltip>
@@ -490,7 +511,7 @@ export default function ZaloConfigPage() {
                             fetchTokenLogs(id)
                           }
                         }}
-                        style={{ minWidth: 200 }}
+                        style={{ width: isMobile ? '100%' : 'auto', minWidth: isMobile ? 0 : 200 }}
                       >
                         {configs.map(c => (
                           <Select.Option key={c.id} value={c.id}>{c.oa_name}</Select.Option>
@@ -585,7 +606,8 @@ export default function ZaloConfigPage() {
         okText="Lưu cấu hình"
         cancelText="Huỷ"
         confirmLoading={saving}
-        width={560}
+        width={isMobile ? '96vw' : 560}
+        styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}
         okButtonProps={{ style: { background: '#0068ff', borderColor: '#0068ff' } }}
       >
         <Form form={form} layout="vertical">
@@ -644,7 +666,7 @@ export default function ZaloConfigPage() {
             items={[
               {
                 key: '1',
-                label: <Text type="secondary" style={{ fontSize: 13, fontWeight: 600 }}>⚙️ Token thủ công (Dành cho Developer)</Text>,
+                label: <Space size={6}><SettingOutlined /><Text type="secondary" style={{ fontSize: 13, fontWeight: 600 }}>Token thủ công (Dành cho Developer)</Text></Space>,
                 children: (
                   <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8, border: '1px dashed #cbd5e1' }}>
                     <Form.Item name="access_token" label="Access Token thủ công" style={{ marginBottom: 12 }}>
@@ -686,7 +708,10 @@ export default function ZaloConfigPage() {
           </Form.Item>
 
           <Divider style={{ margin: '12px 0' }} />
-          <Text strong style={{ fontSize: 13, color: '#1e293b', display: 'block', marginBottom: 12 }}>💬 Mẫu tin nhắn xin SĐT & Email (Gửi khi bấm nút trong Zalo Inbox)</Text>
+          <Text strong style={{ fontSize: 13, color: '#1e293b', display: 'block', marginBottom: 12 }}>
+            <MessageOutlined style={{ marginRight: 6, color: '#0068ff' }} />
+            Mẫu tin nhắn xin SĐT & Email (Gửi khi bấm nút trong Zalo Inbox)
+          </Text>
           <Form.Item
             name="request_phone_template"
             label="Mẫu tin nhắn xin Số điện thoại"
@@ -703,7 +728,7 @@ export default function ZaloConfigPage() {
           </Form.Item>
 
           <Divider />
-          <Form.Item name="ai_agent" label="🤖 Giao việc cho Trợ lý AI (Tuỳ chọn)" help="Chọn một AI Agent để tự động trả lời khách hàng trên Zalo OA này.">
+          <Form.Item name="ai_agent" label={<Space size={6}><RobotOutlined style={{ color: '#2563eb' }} /><span>Giao việc cho Trợ lý AI (Tuỳ chọn)</span></Space>} help="Chọn một AI Agent để tự động trả lời khách hàng trên Zalo OA này.">
             <Select allowClear placeholder="-- Không dùng AI --">
               {aiAgents.map(agent => (
                 <Select.Option key={agent.id} value={agent.id}>{agent.name} ({agent.model_name})</Select.Option>

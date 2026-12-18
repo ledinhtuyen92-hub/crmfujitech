@@ -808,27 +808,54 @@ export default function AiKnowledgeBase() {
 
   return (
     <div>
-        <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', marginBottom: 24, gap: isMobile ? 16 : 0 }}>
-          <div>
-            <Title level={isMobile ? 5 : 4} style={{ margin: 0, whiteSpace: 'normal', wordBreak: 'break-word' }}>Huấn luyện Trợ lý AI (RAG)</Title>
-            <Text type="secondary" style={{ display: 'block' }}>Quản lý kho tri thức, tài liệu bán hàng để AI học và trả lời khách</Text>
+        {isMobile ? (
+          <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <Text type="secondary" style={{ fontSize: 13, lineHeight: 1.45 }}>
+              Quản lý kho tri thức, tài liệu bán hàng để AI học và trả lời khách
+            </Text>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button icon={<RobotOutlined />} onClick={() => fetchData()} style={{ flex: 1, borderRadius: 10, height: 38 }}>
+                Làm mới
+              </Button>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                style={{ flex: 1, borderRadius: 10, height: 38, fontWeight: 600 }}
+                onClick={() => {
+                  if (maintenanceMode) {
+                    message.warning('Hệ thống đang bảo trì dữ liệu. Chức năng này tạm thời bị khóa!')
+                    return
+                  }
+                  setIsModalVisible(true)
+                }}
+              >
+                Dạy thêm AI
+              </Button>
+            </div>
           </div>
-          <Space direction={isMobile ? 'vertical' : 'horizontal'} style={{ width: isMobile ? '100%' : 'auto' }}>
-            <Button icon={<RobotOutlined />} onClick={() => fetchData()} block={isMobile}>Làm mới trạng thái</Button>
-            <Button type="primary" icon={<PlusOutlined />} block={isMobile} onClick={() => {
-          if (maintenanceMode) {
-            message.warning('⚠️ Hệ thống đang bảo trì dữ liệu. Chức năng này tạm thời bị khóa!')
-            return
-          }
-          setIsModalVisible(true)
-        }}>
-              Dạy thêm kiến thức
-            </Button>
-          </Space>
-        </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, gap: 0 }}>
+            <div>
+              <Title level={4} style={{ margin: 0, whiteSpace: 'normal', wordBreak: 'break-word' }}>Huấn luyện Trợ lý AI (RAG)</Title>
+              <Text type="secondary" style={{ display: 'block' }}>Quản lý kho tri thức, tài liệu bán hàng để AI học và trả lời khách</Text>
+            </div>
+            <Space direction="horizontal">
+              <Button icon={<RobotOutlined />} onClick={() => fetchData()}>Làm mới trạng thái</Button>
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => {
+                if (maintenanceMode) {
+                  message.warning('Hệ thống đang bảo trì dữ liệu. Chức năng này tạm thời bị khóa!')
+                  return
+                }
+                setIsModalVisible(true)
+              }}>
+                Dạy thêm kiến thức
+              </Button>
+            </Space>
+          </div>
+        )}
 
         <Collapse 
-          style={{ marginBottom: 24, borderRadius: 12, border: '1px solid #1677ff40' }}
+          style={{ marginBottom: isMobile ? 12 : 24, borderRadius: isMobile ? 14 : 12, border: '1px solid #1677ff40' }}
           items={[
             {
               key: '1',
@@ -862,7 +889,7 @@ export default function AiKnowledgeBase() {
         />
 
           <Collapse 
-            style={{ marginBottom: 24, borderRadius: 12, backgroundColor: '#fff' }}
+            style={{ marginBottom: isMobile ? 12 : 24, borderRadius: isMobile ? 14 : 12, backgroundColor: '#fff' }}
             expandIconPosition="end"
             bordered={false}
           >
@@ -917,16 +944,19 @@ export default function AiKnowledgeBase() {
             </Collapse.Panel>
           </Collapse>
 
-        <Card bordered={false} style={{ borderRadius: 12 }} styles={{ body: { padding: isMobile ? '16px 12px' : 24 } }}>
-          <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', marginBottom: 16, gap: isMobile ? 12 : 0 }}>
-            <Title level={5} style={{ margin: 0 }}>Kho tài liệu đã huấn luyện</Title>
-            <Space style={{ flexWrap: 'wrap' }}>
-              <Button icon={<DownloadOutlined />} onClick={handleExportData}>Xuất dữ liệu</Button>
-              <Button icon={<UploadOutlined />} onClick={() => setIsImportModalVisible(true)}>Nhập dữ liệu</Button>
-            </Space>
-          </div>
-          {isMobile ? (
+        {isMobile ? (
+          <>
+            <Card bordered={false} style={{ borderRadius: 14, marginBottom: 12 }} styles={{ body: { padding: 12 } }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <Title level={5} style={{ margin: 0 }}>Kho tài liệu đã huấn luyện</Title>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Button icon={<DownloadOutlined />} onClick={handleExportData} style={{ flex: 1, borderRadius: 8 }}>Xuất dữ liệu</Button>
+                  <Button icon={<UploadOutlined />} onClick={() => setIsImportModalVisible(true)} style={{ flex: 1, borderRadius: 8 }}>Nhập dữ liệu</Button>
+                </div>
+              </div>
+            </Card>
             <List
+              split={false}
               dataSource={groupedDocuments}
               loading={loading}
               pagination={{ pageSize: 25, size: 'small' }}
@@ -962,17 +992,17 @@ export default function AiKnowledgeBase() {
 
                 const agent = agents.find(a => a.id === record.agent)
 
-                let titleContent = null
+                let titleContent
                 if (record.doc_type === 'image') {
                   if (record.isGroup) {
                     titleContent = (
-                      <div style={{ marginBottom: 12 }}>
-                        <Text strong style={{ fontSize: 15, display: 'block', marginBottom: 4 }}>
+                      <div style={{ marginBottom: 10 }}>
+                        <Text strong style={{ fontSize: 15, display: 'block', marginBottom: 6, wordBreak: 'break-word' }}>
                           {record.title} <Tag color="blue">{record.children.length} ảnh</Tag>
                         </Text>
-                        <Space wrap size={4}>
+                        <Space wrap size={6}>
                           {record.children.map(child => (
-                            <div key={child.id} style={{ width: 40, height: 40, borderRadius: 4, overflow: 'hidden', border: '1px solid #d9d9d9' }}>
+                            <div key={child.id} style={{ width: 44, height: 44, borderRadius: 6, overflow: 'hidden', border: '1px solid #d9d9d9' }}>
                               <img src={getSafeMediaUrl(child.file_attachment)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                             </div>
                           ))}
@@ -981,19 +1011,19 @@ export default function AiKnowledgeBase() {
                     )
                   } else {
                     titleContent = (
-                      <div style={{ marginBottom: 12, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                        <div style={{ width: 32, height: 32, borderRadius: 4, overflow: 'hidden', border: '1px solid #d9d9d9', flexShrink: 0 }}>
+                      <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <div style={{ width: 38, height: 38, borderRadius: 6, overflow: 'hidden', border: '1px solid #d9d9d9', flexShrink: 0 }}>
                           <img src={getSafeMediaUrl(record.file_attachment)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         </div>
-                        <Text strong style={{ fontSize: 15 }}>{record.title}</Text>
+                        <Text strong style={{ fontSize: 15, wordBreak: 'break-word' }}>{record.title}</Text>
                       </div>
                     )
                   }
                 } else {
                   titleContent = (
-                    <div style={{ marginBottom: 12 }}>
+                    <div style={{ marginBottom: 10 }}>
                       {record.doc_type === 'file' ? <BookOutlined style={{color: '#1890ff', marginRight: 8}} /> : <RobotOutlined style={{color: '#52c41a', marginRight: 8}}/>}
-                      <Text strong style={{ fontSize: 15 }}>{record.title}</Text>
+                      <Text strong style={{ fontSize: 15, wordBreak: 'break-word' }}>{record.title}</Text>
                     </div>
                   )
                 }
@@ -1007,78 +1037,94 @@ export default function AiKnowledgeBase() {
                 if (record.doc_type === 'image') typeStr = 'Hình ảnh Mẫu'
 
                 return (
-                  <List.Item style={{ padding: '16px', borderBottom: '1px solid #f0f0f0', display: 'block', background: '#fff' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                      <Tag color={record.embedding_provider === 'gemini' ? 'purple' : 'geekblue'}>
+                  <List.Item
+                    style={{
+                      padding: 14,
+                      marginBottom: 10,
+                      borderRadius: 14,
+                      background: '#fff',
+                      border: '1px solid #eef2f6',
+                      boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+                      display: 'block',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 6 }}>
+                      <Tag color={record.embedding_provider === 'gemini' ? 'purple' : 'geekblue'} style={{ margin: 0, borderRadius: 6 }}>
                         {record.embedding_provider === 'gemini' ? 'Gemini' : 'OpenAI'}
                       </Tag>
-                      <Space direction="vertical" size={0} align="end">
-                        <Tag color={color} style={{ margin: 0 }}>{textStatus}</Tag>
-                      </Space>
+                      <Tag color={color} style={{ margin: 0, borderRadius: 6 }}>{textStatus}</Tag>
                     </div>
-                    {finalStatus === 'failed' && <div style={{ textAlign: 'right', marginBottom: 8 }}><Text type="danger" style={{fontSize: 12}}>{errorMsg}</Text></div>}
+                    {finalStatus === 'failed' && <div style={{ marginBottom: 8 }}><Text type="danger" style={{fontSize: 12}}>{errorMsg}</Text></div>}
 
                     {titleContent}
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        <div><Text type="secondary" style={{ fontSize: 13 }}>Loại:</Text> <Text>{typeStr}</Text></div>
-                        <div><Text type="secondary" style={{ fontSize: 13 }}>Trợ lý:</Text> <Tag color="blue" style={{ margin: 0 }}>{agent ? agent.name : 'Unknown'}</Tag></div>
+                    <div style={{ background: '#f8fafc', padding: '8px 10px', borderRadius: 10, border: '1px solid #f1f5f9', marginBottom: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div style={{ fontSize: 12.5 }}><Text type="secondary">Loại: </Text><Text>{typeStr}</Text></div>
+                      <div style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <Text type="secondary">Trợ lý:</Text>
+                        <Tag color="blue" style={{ margin: 0, borderRadius: 6 }}>{agent ? agent.name : 'Unknown'}</Tag>
                       </div>
-                      
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px dashed #f0f0f0', paddingTop: 12, marginTop: 4 }}>
-                        <Space size="small">
-                        {record.isGroup ? (
-                          <>
-                            <Button type="text" icon={<EyeOutlined />} onClick={() => { setCurrentDoc(record); setIsViewModalVisible(true) }} />
-                            <Button type="text" icon={<EditOutlined />} onClick={() => handleEdit(record)} />
-                            {canRetry && (
-                              <Button type="text" style={{ color: '#faad14' }} icon={<SyncOutlined />} onClick={async () => {
-                                try {
-                                  await Promise.all(record.children.map(c => api.post(`/ai_agents/knowledge/${c.id}/retry/`)))
-                                  message.success(`Đã gửi yêu cầu học lại`)
-                                  fetchData()
-                                } catch (e) {
-                                  message.error('Lỗi khi thử lại')
-                                }
-                              }} />
-                            )}
-                            <Button type="text" danger icon={<DeleteOutlined />} onClick={() => {
-                              Modal.confirm({
-                                title: `Xóa ${record.children.length} tài liệu này?`,
-                                onOk: async () => {
-                                  await Promise.all(record.children.map(c => api.delete(`/ai_agents/knowledge/${c.id}/`)))
-                                  fetchData()
-                                }
-                              })
-                            }} />
-                          </>
-                        ) : (
-                          <>
-                            <Button type="text" icon={<EyeOutlined />} onClick={() => handleView(record)} />
-                            <Button type="text" icon={<EditOutlined />} onClick={() => handleEdit(record)} />
-                            <Button type="text" style={{ color: '#faad14' }} icon={<SyncOutlined />} onClick={() => handleRetry(record.id)} />
-                            <Button danger type="text" icon={<DeleteOutlined />} onClick={() => handleDelete(record.id)} />
-                          </>
-                        )}
-                      </Space>
                     </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', borderTop: '1px dashed #e2e8f0', paddingTop: 10 }}>
+                      {record.isGroup ? (
+                        <>
+                          <Button size="small" icon={<EyeOutlined />} onClick={() => { setCurrentDoc(record); setIsViewModalVisible(true) }} style={{ borderRadius: 8 }}>Xem</Button>
+                          <Button size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)} style={{ borderRadius: 8 }}>Sửa</Button>
+                          {canRetry && (
+                            <Button size="small" style={{ color: '#d97706', borderColor: '#fcd34d', borderRadius: 8 }} icon={<SyncOutlined />} onClick={async () => {
+                              try {
+                                await Promise.all(record.children.map(c => api.post(`/ai_agents/knowledge/${c.id}/retry/`)))
+                                message.success(`Đã gửi yêu cầu học lại`)
+                                fetchData()
+                              } catch {
+                                message.error('Lỗi khi thử lại')
+                              }
+                            }}>Học lại</Button>
+                          )}
+                          <Button size="small" danger icon={<DeleteOutlined />} style={{ borderRadius: 8 }} onClick={() => {
+                            Modal.confirm({
+                              title: `Xóa ${record.children.length} tài liệu này?`,
+                              onOk: async () => {
+                                await Promise.all(record.children.map(c => api.delete(`/ai_agents/knowledge/${c.id}/`)))
+                                fetchData()
+                              }
+                            })
+                          }} />
+                        </>
+                      ) : (
+                        <>
+                          <Button size="small" icon={<EyeOutlined />} onClick={() => handleView(record)} style={{ borderRadius: 8 }}>Xem</Button>
+                          <Button size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)} style={{ borderRadius: 8 }}>Sửa</Button>
+                          <Button size="small" style={{ color: '#d97706', borderColor: '#fcd34d', borderRadius: 8 }} icon={<SyncOutlined />} onClick={() => handleRetry(record.id)}>Học lại</Button>
+                          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => handleDelete(record.id)} style={{ borderRadius: 8 }} />
+                        </>
+                      )}
                     </div>
                   </List.Item>
                 )
               }}
             />
-          ) : (
-            <Table 
-              columns={columns} 
-              dataSource={groupedDocuments} 
-              rowKey="id" 
-              loading={loading}
-              pagination={{ pageSize: 25 }}
-              scroll={{ x: 'max-content' }}
-            />
-          )}
+          </>
+        ) : (
+        <Card bordered={false} style={{ borderRadius: 12 }} styles={{ body: { padding: 24 } }}>
+          <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <Title level={5} style={{ margin: 0 }}>Kho tài liệu đã huấn luyện</Title>
+            <Space style={{ flexWrap: 'wrap' }}>
+              <Button icon={<DownloadOutlined />} onClick={handleExportData}>Xuất dữ liệu</Button>
+              <Button icon={<UploadOutlined />} onClick={() => setIsImportModalVisible(true)}>Nhập dữ liệu</Button>
+            </Space>
+          </div>
+          <Table 
+            columns={columns} 
+            dataSource={groupedDocuments} 
+            rowKey="id" 
+            loading={loading}
+            pagination={{ pageSize: 25 }}
+            scroll={{ x: 'max-content' }}
+          />
         </Card>
+        )}
 
       <Modal
         title="Nhập Kho tri thức từ File JSON"
@@ -1137,7 +1183,8 @@ export default function AiKnowledgeBase() {
           setSelectedImageIds([])
         }}
         footer={null}
-        width={700}
+        width={isMobile ? '96vw' : 700}
+        styles={{ body: { maxHeight: '78vh', overflowY: 'auto' } }}
       >
         <Form
           form={form}
@@ -1172,9 +1219,9 @@ export default function AiKnowledgeBase() {
             <Segmented
               block
               options={[
-                { label: 'Tải File (PDF/DOCX/TXT)', value: 'file' },
-                { label: 'Hình ảnh Mẫu (JPG/PNG)', value: 'image' },
-                { label: 'Nhập Hỏi - Đáp', value: 'qa' },
+                { label: isMobile ? 'Tải File' : 'Tải File (PDF/DOCX/TXT)', value: 'file' },
+                { label: isMobile ? 'Hình ảnh' : 'Hình ảnh Mẫu (JPG/PNG)', value: 'image' },
+                { label: isMobile ? 'Hỏi - Đáp' : 'Nhập Hỏi - Đáp', value: 'qa' },
               ]}
             />
           </Form.Item>
@@ -1232,9 +1279,9 @@ export default function AiKnowledgeBase() {
                   {fileList.length > 1 && (
                     <div style={{ marginBottom: 12, padding: 12, background: '#e6f7ff', borderRadius: 8, border: '1px solid #91d5ff' }}>
                       <div style={{ marginBottom: 8 }}>
-                        <Text strong style={{ color: '#096dd9' }}>💡 Nhập nhanh chung cho nhiều góc chụp của 1 sản phẩm:</Text>
+                        <Text strong style={{ color: '#096dd9' }}><BulbOutlined style={{ marginRight: 6 }} />Nhập nhanh chung cho nhiều góc chụp của 1 sản phẩm:</Text>
                       </div>
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                      <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: 8, alignItems: isMobile ? 'stretch' : 'flex-start' }}>
                         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
                           <Input 
                             placeholder="Tiêu đề chung..." 
@@ -1250,7 +1297,7 @@ export default function AiKnowledgeBase() {
                         </div>
                         <Button 
                           type="primary" 
-                          style={{ height: 'auto', padding: '24px 16px' }}
+                          style={{ height: 'auto', padding: isMobile ? '10px 14px' : '24px 16px' }}
                           onClick={() => {
                             const targetIds = selectedImageIds.length > 0 ? selectedImageIds : fileList.map(f => f.uid);
                             const newDetails = { ...imageDetails };
@@ -1280,8 +1327,8 @@ export default function AiKnowledgeBase() {
                     
                     return (
                       <Card key={file.uid} size="small" style={{ marginBottom: 12, background: selectedImageIds.includes(file.uid) ? '#f0f5ff' : '#fafafa', border: selectedImageIds.includes(file.uid) ? '1px solid #1890ff' : '1px solid #e8e8e8' }}>
-                        <div style={{ display: 'flex', gap: 16 }}>
-                          <div style={{ display: 'flex', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 10 : 16 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                             <Checkbox 
                               checked={selectedImageIds.includes(file.uid)} 
                               onChange={(e) => {
@@ -1292,23 +1339,23 @@ export default function AiKnowledgeBase() {
                                 }
                               }}
                             />
-                          </div>
-                          <div style={{ width: 100, height: 100, flexShrink: 0, overflow: 'hidden', borderRadius: 6, border: '1px solid #d9d9d9', position: 'relative' }}>
-                                <img src={getSafeMediaUrl(src)} alt="thumb" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                            <Button 
-                              type="primary" 
-                              danger 
-                              size="small" 
-                              icon={<DeleteOutlined />} 
-                              style={{ position: 'absolute', top: 4, right: 4, opacity: 0.8 }}
-                              onClick={() => {
-                                setFileList(prev => prev.filter(f => f.uid !== file.uid))
-                                const newDetails = { ...imageDetails }
-                                delete newDetails[file.uid]
-                                setImageDetails(newDetails)
-                                setSelectedImageIds(prev => prev.filter(id => id !== file.uid))
-                              }}
-                            />
+                            <div style={{ width: isMobile ? 72 : 100, height: isMobile ? 72 : 100, flexShrink: 0, overflow: 'hidden', borderRadius: 6, border: '1px solid #d9d9d9', position: 'relative' }}>
+                                  <img src={getSafeMediaUrl(src)} alt="thumb" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              <Button 
+                                type="primary" 
+                                danger 
+                                size="small" 
+                                icon={<DeleteOutlined />} 
+                                style={{ position: 'absolute', top: 4, right: 4, opacity: 0.8 }}
+                                onClick={() => {
+                                  setFileList(prev => prev.filter(f => f.uid !== file.uid))
+                                  const newDetails = { ...imageDetails }
+                                  delete newDetails[file.uid]
+                                  setImageDetails(newDetails)
+                                  setSelectedImageIds(prev => prev.filter(id => id !== file.uid))
+                                }}
+                              />
+                            </div>
                           </div>
                           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
                             <Input 
@@ -1417,7 +1464,7 @@ export default function AiKnowledgeBase() {
         footer={[
           <Button key="close" onClick={() => setIsViewModalVisible(false)}>Đóng</Button>
         ]}
-        width={700}
+        width={isMobile ? '96vw' : 700}
       >
         <div style={{ background: '#f5f5f5', padding: 16, borderRadius: 8, minHeight: 200, maxHeight: '60vh', overflowY: 'auto' }}>
           {(() => {
@@ -1476,7 +1523,8 @@ export default function AiKnowledgeBase() {
         open={isEditModalVisible}
         onCancel={() => setIsEditModalVisible(false)}
         footer={null}
-        width={600}
+        width={isMobile ? '96vw' : 600}
+        styles={{ body: { maxHeight: '78vh', overflowY: 'auto' } }}
       >
         <Form
           form={editForm}
@@ -1608,9 +1656,9 @@ export default function AiKnowledgeBase() {
                      {fileList.length > 1 && (
                        <div style={{ marginBottom: 12, padding: 12, background: '#e6f7ff', borderRadius: 8, border: '1px solid #91d5ff' }}>
                          <div style={{ marginBottom: 8 }}>
-                           <Text strong style={{ color: '#096dd9' }}>💡 Nhập nhanh chung cho nhiều góc chụp của 1 sản phẩm:</Text>
+                           <Text strong style={{ color: '#096dd9' }}><BulbOutlined style={{ marginRight: 6 }} />Nhập nhanh chung cho nhiều góc chụp của 1 sản phẩm:</Text>
                          </div>
-                         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                         <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: 8, alignItems: isMobile ? 'stretch' : 'flex-start' }}>
                            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
                              <Input 
                                placeholder="Tiêu đề chung..." 
@@ -1626,7 +1674,7 @@ export default function AiKnowledgeBase() {
                            </div>
                            <Button 
                              type="primary" 
-                             style={{ height: 'auto', padding: '24px 16px' }}
+                             style={{ height: 'auto', padding: isMobile ? '10px 14px' : '24px 16px' }}
                              onClick={() => {
                                const targetIds = selectedImageIds.length > 0 ? selectedImageIds : fileList.map(f => f.uid);
                                const newDetails = { ...imageDetails };
@@ -1656,8 +1704,8 @@ export default function AiKnowledgeBase() {
                        
                        return (
                          <Card key={file.uid} size="small" style={{ marginBottom: 12, background: selectedImageIds.includes(file.uid) ? '#f0f5ff' : '#fafafa', border: selectedImageIds.includes(file.uid) ? '1px solid #1890ff' : '1px solid #e8e8e8' }}>
-                           <div style={{ display: 'flex', gap: 16 }}>
-                             <div style={{ display: 'flex', alignItems: 'center' }}>
+                           <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 10 : 16 }}>
+                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                <Checkbox 
                                  checked={selectedImageIds.includes(file.uid)} 
                                  onChange={(e) => {
@@ -1668,22 +1716,22 @@ export default function AiKnowledgeBase() {
                                    }
                                  }}
                                />
-                             </div>
-                             <div style={{ width: 100, height: 100, flexShrink: 0, overflow: 'hidden', borderRadius: 6, border: '1px solid #d9d9d9', position: 'relative' }}>
-                                <img src={getSafeMediaUrl(src)} alt="thumb" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                               <Button 
-                                 type="primary" 
-                                 danger 
-                                 size="small" 
-                                 icon={<DeleteOutlined />} 
-                                 style={{ position: 'absolute', top: 4, right: 4 }}
-                                 onClick={() => {
-                                   setFileList(fileList.filter(f => f.uid !== file.uid));
-                                   if (file.isExisting) {
-                                     setEditDeletedImageIds(prev => [...prev, file.uid]);
-                                   }
-                                 }}
-                               />
+                               <div style={{ width: isMobile ? 72 : 100, height: isMobile ? 72 : 100, flexShrink: 0, overflow: 'hidden', borderRadius: 6, border: '1px solid #d9d9d9', position: 'relative' }}>
+                                  <img src={getSafeMediaUrl(src)} alt="thumb" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                 <Button 
+                                   type="primary" 
+                                   danger 
+                                   size="small" 
+                                   icon={<DeleteOutlined />} 
+                                   style={{ position: 'absolute', top: 4, right: 4 }}
+                                   onClick={() => {
+                                     setFileList(fileList.filter(f => f.uid !== file.uid));
+                                     if (file.isExisting) {
+                                       setEditDeletedImageIds(prev => [...prev, file.uid]);
+                                     }
+                                   }}
+                                 />
+                               </div>
                              </div>
                              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
                                <Input 

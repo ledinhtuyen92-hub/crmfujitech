@@ -1,15 +1,20 @@
 import {
   ApiOutlined,
+  BulbOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
   DeleteOutlined,
   DisconnectOutlined,
   InfoCircleOutlined,
+  KeyOutlined,
   LoginOutlined,
+  MessageOutlined,
   PlusOutlined,
   ReloadOutlined,
+  RobotOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
+  UserOutlined,
   WarningOutlined,
 } from '@ant-design/icons'
 import {
@@ -299,35 +304,66 @@ export default function FacebookConfigPage() {
   }
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto', overflowX: 'hidden', padding: isMobile ? '0 8px' : 0 }}>
+    <div style={{ maxWidth: 1200, margin: '0 auto', overflowX: 'hidden' }}>
       {/* Header */}
-      <Row justify="space-between" align="middle" gutter={[16, 16]} style={{ marginBottom: 24 }}>
-        <Col xs={24} md={14}>
-          <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ color: FB_BLUE, fontWeight: 900, fontSize: 22 }}>𝐟</span>
-            <span>Cấu hình Facebook Multi-Page Inbox</span>
-          </Title>
-          <Text type="secondary" style={{ display: 'block', marginTop: 4 }}>Kết nối Fanpage Facebook để nhận tin nhắn và quản lý khách hàng trực tiếp trong CRM</Text>
-        </Col>
-        <Col xs={24} md={10} style={{ display: 'flex', justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
-          <Space wrap>
-            {pages.length > 0 && (
-              <Button onClick={() => handleOpenModal(null, true)} style={{ borderRadius: 16 }}>
-                + Thêm Trang mới
-              </Button>
-            )}
+      {isMobile ? (
+        <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Text type="secondary" style={{ fontSize: 13, lineHeight: 1.45 }}>
+            Kết nối Fanpage Facebook để nhận tin nhắn và quản lý khách hàng trực tiếp trong CRM
+          </Text>
+          {pages.length > 0 ? (
             <Button
               type="primary"
               icon={<PlusOutlined />}
+              size="large"
+              block
               onClick={() => handleOpenModal(null, true)}
-              style={{ background: FB_BLUE, borderColor: FB_BLUE, borderRadius: 20 }}
-              disabled={pages.length > 0}
+              style={{ background: FB_BLUE, borderColor: FB_BLUE, borderRadius: 10, height: 42, fontWeight: 600 }}
+            >
+              Thêm Trang mới
+            </Button>
+          ) : (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              size="large"
+              block
+              onClick={() => handleOpenModal(null, true)}
+              style={{ background: FB_BLUE, borderColor: FB_BLUE, borderRadius: 10, height: 42, fontWeight: 600 }}
             >
               Kết nối Trang Facebook
             </Button>
-          </Space>
-        </Col>
-      </Row>
+          )}
+        </div>
+      ) : (
+        <Row justify="space-between" align="middle" gutter={[16, 16]} style={{ marginBottom: 24 }}>
+          <Col xs={24} md={14}>
+            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ color: FB_BLUE, fontWeight: 900, fontSize: 22 }}>𝐟</span>
+              <span>Cấu hình Facebook Multi-Page Inbox</span>
+            </Title>
+            <Text type="secondary" style={{ display: 'block', marginTop: 4 }}>Kết nối Fanpage Facebook để nhận tin nhắn và quản lý khách hàng trực tiếp trong CRM</Text>
+          </Col>
+          <Col xs={24} md={10} style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Space wrap>
+              {pages.length > 0 && (
+                <Button onClick={() => handleOpenModal(null, true)} style={{ borderRadius: 16 }}>
+                  + Thêm Trang mới
+                </Button>
+              )}
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => handleOpenModal(null, true)}
+                style={{ background: FB_BLUE, borderColor: FB_BLUE, borderRadius: 20 }}
+                disabled={pages.length > 0}
+              >
+                Kết nối Trang Facebook
+              </Button>
+            </Space>
+          </Col>
+        </Row>
+      )}
 
       {/* Webhook Guide */}
       <Alert
@@ -368,8 +404,9 @@ export default function FacebookConfigPage() {
                 {window.location.origin + window.location.pathname}
               </code>
             </p>
-            <p style={{ margin: '8px 0 0', color: '#1877f2' }}>
-              💡 Bấm <b>"🔐 Đăng nhập Facebook"</b> sau khi lưu cấu hình App ID/Secret để tự động lấy Page Access Token.
+            <p style={{ margin: '8px 0 0', color: '#1877f2', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <BulbOutlined style={{ color: '#f59e0b' }} />
+              <span>Bấm <b>"Đăng nhập Facebook"</b> sau khi lưu cấu hình App ID/Secret để tự động lấy Page Access Token.</span>
             </p>
           </div>
         }
@@ -387,48 +424,48 @@ export default function FacebookConfigPage() {
           </Button>
         </Card>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 12 : 16 }}>
           {pages.map(page => (
             <Card
               key={page.id}
               style={{
-                borderRadius: 12,
+                borderRadius: isMobile ? 14 : 12,
                 border: page.is_active
                   ? (page.is_token_near_expiry ? '2px solid #fde68a' : '1px solid #bbf7d0')
                   : '1px solid #e5e7eb',
               }}
-              bodyStyle={{ padding: '20px 24px' }}
+              styles={{ body: { padding: isMobile ? 14 : '20px 24px' } }}
             >
-              <Row align="middle" gutter={[16, 16]}>
+              <Row align="middle" gutter={isMobile ? [12, 12] : [16, 16]}>
                 <Col xs={24} md={12} lg={14}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                     <div style={{
-                      width: 52, height: 52, borderRadius: 12, background: '#dbeafe',
+                      width: isMobile ? 46 : 52, height: isMobile ? 46 : 52, borderRadius: 12, background: '#dbeafe',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 26, color: FB_BLUE, fontWeight: 900, flexShrink: 0,
+                      fontSize: isMobile ? 22 : 26, color: FB_BLUE, fontWeight: 900, flexShrink: 0,
                     }}>𝐟</div>
-                    <div>
-                      <Text strong style={{ fontSize: 16 }}>{page.page_name}</Text>
-                      <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Text strong style={{ fontSize: isMobile ? 15.5 : 16, wordBreak: 'break-word' }}>{page.page_name}</Text>
+                      <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                         <TokenStatusBadge config={page} />
-                        <Tag color={page.is_active ? 'success' : 'error'}>
-                          {page.is_active ? 'Đang hoạt động' : '⚠️ Đã ngắt kết nối'}
+                        <Tag color={page.is_active ? 'success' : 'error'} icon={page.is_active ? <CheckCircleOutlined /> : <WarningOutlined />} style={{ margin: 0, borderRadius: 6 }}>
+                          {page.is_active ? 'Đang hoạt động' : 'Đã ngắt kết nối'}
                         </Tag>
-                        {page.page_id && <Tag color="blue">ID: {page.page_id}</Tag>}
+                        {page.page_id && <Tag color="blue" style={{ margin: 0, borderRadius: 6 }}>ID: {page.page_id}</Tag>}
                         {page.use_system_config
-                          ? <Tag color="purple">🔧 Dùng App hệ thống</Tag>
-                          : <Tag color="orange">⚙️ App riêng</Tag>}
+                          ? <Tag color="purple" icon={<SettingOutlined />} style={{ margin: 0, borderRadius: 6 }}>App hệ thống</Tag>
+                          : <Tag color="orange" icon={<SettingOutlined />} style={{ margin: 0, borderRadius: 6 }}>App riêng</Tag>}
                       </div>
-                      <Text type="secondary" style={{ fontSize: 12, marginTop: 4, display: 'block' }}>
+                      <Text type="secondary" style={{ fontSize: 12, marginTop: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
                         {page.auto_create_customer_from_phone
-                          ? '🤖 Tự động tạo KH khi phát hiện SĐT'
-                          : '👆 Thêm KH thủ công'}
+                          ? <><RobotOutlined style={{ color: '#2563eb' }} /> Tự động tạo KH khi phát hiện SĐT</>
+                          : <><UserOutlined /> Thêm KH thủ công</>}
                       </Text>
                     </div>
                   </div>
                 </Col>
                 <Col xs={24} md={12} lg={10}>
-                  <Space wrap>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: isMobile ? 'flex-start' : 'flex-end', borderTop: isMobile ? '1px dashed #e2e8f0' : 'none', paddingTop: isMobile ? 12 : 0 }}>
                     {page.is_active ? (
                       <>
                         <Tooltip title="Đăng nhập Facebook và tự động lấy Page Access Token">
@@ -436,9 +473,9 @@ export default function FacebookConfigPage() {
                             type="primary"
                             icon={<LoginOutlined />}
                             onClick={() => handleFacebookLogin(page)}
-                            style={{ background: FB_BLUE, borderColor: FB_BLUE, borderRadius: 16 }}
+                            style={{ background: FB_BLUE, borderColor: FB_BLUE, borderRadius: 8 }}
                           >
-                            🔐 Đăng nhập Facebook
+                            Đăng nhập Facebook
                           </Button>
                         </Tooltip>
                         {page.is_token_valid && (
@@ -447,18 +484,19 @@ export default function FacebookConfigPage() {
                               icon={<SafetyCertificateOutlined />}
                               loading={debuggingId === page.id}
                               onClick={() => handleDebugToken(page)}
+                              style={{ borderRadius: 8 }}
                             >
                               Kiểm tra Token
                             </Button>
                           </Tooltip>
                         )}
-                        <Button icon={<SettingOutlined />} onClick={() => handleOpenModal(page)}>
+                        <Button icon={<SettingOutlined />} onClick={() => handleOpenModal(page)} style={{ borderRadius: 8 }}>
                           Chỉnh sửa
                         </Button>
                         <Popconfirm
                           title={
                             <div style={{ maxWidth: 280 }}>
-                              <div style={{ fontWeight: 700, marginBottom: 4 }}>⚠️ Xác nhận ngắt kết nối?</div>
+                              <div style={{ fontWeight: 700, marginBottom: 4 }}>Xác nhận ngắt kết nối?</div>
                               <div style={{ fontSize: 13, color: '#555' }}>
                                 Trang sẽ bị <b>tạm dừng nhận tin nhắn mới</b>, nhưng <b style={{ color: '#10b981' }}>toàn bộ lịch sử hội thoại và tin nhắn được giữ nguyên hoàn toàn</b>. Bạn có thể khôi phục lại bất cứ lúc nào.
                               </div>
@@ -466,10 +504,10 @@ export default function FacebookConfigPage() {
                           }
                           onConfirm={() => handleDisconnect(page.id)}
                           okText="Ngắt kết nối" cancelText="Hủy" okType="warning"
-                          icon={null}
+                          icon={<WarningOutlined style={{ color: '#f59e0b' }} />}
                         >
                           <Tooltip title="Tạm ngắt kết nối — lịch sử tin nhắn được bảo toàn, khôi phục được">
-                            <Button danger icon={<DisconnectOutlined />}>Ngắt kết nối</Button>
+                            <Button danger icon={<DisconnectOutlined />} style={{ borderRadius: 8 }}>Ngắt kết nối</Button>
                           </Tooltip>
                         </Popconfirm>
                       </>
@@ -479,21 +517,21 @@ export default function FacebookConfigPage() {
                           type="primary"
                           icon={<ReloadOutlined />}
                           onClick={() => handleReconnect(page.id)}
-                          style={{ background: '#10b981', borderColor: '#10b981', borderRadius: 16 }}
+                          style={{ background: '#10b981', borderColor: '#10b981', borderRadius: 8 }}
                         >
-                          🔄 Khôi phục kết nối
+                          Khôi phục kết nối
                         </Button>
-                        <Button icon={<SettingOutlined />} onClick={() => handleOpenModal(page)}>
+                        <Button icon={<SettingOutlined />} onClick={() => handleOpenModal(page)} style={{ borderRadius: 8 }}>
                           Chỉnh sửa
                         </Button>
                         <Tooltip title="Xóa vĩnh viễn — mất toàn bộ lịch sử hội thoại, KHÔNG khôi phục được">
-                          <Button danger icon={<DeleteOutlined />} onClick={() => openDeleteModal(page)}>
+                          <Button danger icon={<DeleteOutlined />} onClick={() => openDeleteModal(page)} style={{ borderRadius: 8 }}>
                             Xóa vĩnh viễn
                           </Button>
                         </Tooltip>
                       </>
                     )}
-                  </Space>
+                  </div>
                 </Col>
               </Row>
             </Card>
@@ -512,19 +550,20 @@ export default function FacebookConfigPage() {
         confirmLoading={saving}
         okText={editingPage && !isCreatingNew ? 'Lưu thay đổi' : 'Tạo cấu hình'}
         okButtonProps={{ style: { background: FB_BLUE } }}
-        width={600}
+        width={isMobile ? '96vw' : 600}
+        styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}
       >
         <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
           <Form.Item name="page_name" label="Tên Trang Facebook" rules={[{ required: true, message: 'Vui lòng nhập tên' }]}>
             <Input placeholder="VD: Fanpage Nội Thất ABC" />
           </Form.Item>
 
-          <Divider>⚙️ Cấu hình Ứng dụng Facebook</Divider>
+          <Divider><Space size={6}><SettingOutlined /><span>Cấu hình Ứng dụng Facebook</span></Space></Divider>
 
           <Form.Item name="use_system_config" label="Sử dụng ứng dụng Facebook của Hệ thống" valuePropName="checked">
             <Switch
-              checkedChildren="🟢 Dùng App hệ thống"
-              unCheckedChildren="🔵 App riêng"
+              checkedChildren="Dùng App hệ thống"
+              unCheckedChildren="App riêng"
             />
           </Form.Item>
 
@@ -564,12 +603,12 @@ export default function FacebookConfigPage() {
               message="Sẽ dùng App ID, App Secret và Webhook Verify Token do SuperAdmin cấu hình trong Cài đặt Hệ thống."
             />
           )}
-          <Divider>✅ Trạng thái & Tính năng</Divider>
-          <div style={{ background: '#f8fafc', padding: '16px 18px', borderRadius: 12, border: '1px solid #e2e8f0', marginBottom: 20 }}>
+          <Divider><Space size={6}><CheckCircleOutlined style={{ color: '#16a34a' }} /><span>Trạng thái & Tính năng</span></Space></Divider>
+          <div style={{ background: '#f8fafc', padding: isMobile ? 12 : '16px 18px', borderRadius: 12, border: '1px solid #e2e8f0', marginBottom: 20 }}>
             <Row gutter={[20, 16]}>
               <Col xs={24} sm={12} md={6}>
                 <div style={{ display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'space-between' }}>
-                  <div style={{ minHeight: 36, display: 'flex', alignItems: 'center' }}>
+                  <div style={{ minHeight: isMobile ? 24 : 36, display: 'flex', alignItems: 'center' }}>
                     <Text strong style={{ fontSize: 13, color: '#334155' }}>Trạng thái hoạt động</Text>
                   </div>
                   <Form.Item name="is_active" valuePropName="checked" noStyle>
@@ -579,27 +618,27 @@ export default function FacebookConfigPage() {
               </Col>
               <Col xs={24} sm={12} md={6}>
                 <div style={{ display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'space-between' }}>
-                  <div style={{ minHeight: 36, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <div style={{ minHeight: isMobile ? 24 : 36, display: 'flex', alignItems: 'center', gap: 4 }}>
                     <Text strong style={{ fontSize: 13, color: '#334155' }}>Tự tạo KH từ SĐT</Text>
                     <Tooltip title="Tự động tạo Khách hàng CRM khi phát hiện SĐT trong hội thoại">
                       <InfoCircleOutlined style={{ color: '#94a3b8', cursor: 'pointer' }} />
                     </Tooltip>
                   </div>
                   <Form.Item name="auto_create_customer_from_phone" valuePropName="checked" noStyle>
-                    <Switch checkedChildren="🤖 Tự động" unCheckedChildren="👆 Thủ công" />
+                    <Switch checkedChildren="Tự động" unCheckedChildren="Thủ công" />
                   </Form.Item>
                 </div>
               </Col>
               <Col xs={24} sm={12} md={6}>
                 <div style={{ display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'space-between' }}>
-                  <div style={{ minHeight: 36, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <div style={{ minHeight: isMobile ? 24 : 36, display: 'flex', alignItems: 'center', gap: 4 }}>
                     <Text strong style={{ fontSize: 13, color: '#334155' }}>Tự động gán hội thoại</Text>
                     <Tooltip title="Tự động gán hội thoại cho nhân viên phụ trách Khách hàng đó">
                       <InfoCircleOutlined style={{ color: '#94a3b8', cursor: 'pointer' }} />
                     </Tooltip>
                   </div>
                   <Form.Item name="auto_assign_lead_to_customer_assignee" valuePropName="checked" noStyle>
-                    <Switch checkedChildren="🤖 Bật" unCheckedChildren="👆 Tắt" />
+                    <Switch checkedChildren="Bật" unCheckedChildren="Tắt" />
                   </Form.Item>
                 </div>
               </Col>
@@ -619,7 +658,7 @@ export default function FacebookConfigPage() {
             </Row>
           </div>
 
-          <Divider>🤖 Trợ lý AI (Giao việc tự động)</Divider>
+          <Divider><Space size={6}><RobotOutlined style={{ color: '#2563eb' }} /><span>Trợ lý AI (Giao việc tự động)</span></Space></Divider>
           <Form.Item name="ai_agent" label="Chọn Trợ lý AI" help="Khi chọn một AI Agent, nó sẽ tự động nhận và trả lời tin nhắn mới của khách hàng trên trang này.">
             <Select allowClear placeholder="-- Không sử dụng Trợ lý AI --">
               {aiAgents.map(agent => (
@@ -628,7 +667,7 @@ export default function FacebookConfigPage() {
             </Select>
           </Form.Item>
 
-          <Divider>💬 Mẫu tin nhắn xin thông tin (Quick Reply 1 chạm)</Divider>
+          <Divider><Space size={6}><MessageOutlined style={{ color: '#1877f2' }} /><span>Mẫu tin nhắn xin thông tin (Quick Reply)</span></Space></Divider>
           <Form.Item
             name="request_phone_template"
             label="Lời nhắn xin SĐT (Mặc định)"
@@ -646,12 +685,12 @@ export default function FacebookConfigPage() {
 
           {(editingPage && !isCreatingNew) && (
             <>
-              <Divider>🔑 Cập nhật Token thủ công (nếu cần)</Divider>
+              <Divider><Space size={6}><KeyOutlined /><span>Cập nhật Token thủ công (nếu cần)</span></Space></Divider>
               <Alert
                 type="info"
                 showIcon
                 style={{ marginBottom: 12, borderRadius: 8 }}
-                message='Khuyến nghị: Dùng nút "🔐 Đăng nhập Facebook" để lấy token tự động thay vì nhập tay.'
+                message='Khuyến nghị: Dùng nút "Đăng nhập Facebook" để lấy token tự động thay vì nhập tay.'
               />
               <Form.Item
                 name="page_access_token"
@@ -667,10 +706,10 @@ export default function FacebookConfigPage() {
       {/* ── Chọn Trang sau OAuth ─────────────────────────────────────────── */}
       <Modal
         open={selectPageModal}
-        title={`🎉 Đăng nhập thành công! Chọn Trang Facebook để kết nối`}
+        title="Đăng nhập thành công! Chọn Trang Facebook để kết nối"
         onCancel={() => setSelectPageModal(false)}
         footer={null}
-        width={560}
+        width={isMobile ? '96vw' : 560}
       >
         <Paragraph type="secondary" style={{ marginBottom: 16 }}>
           Bên dưới là danh sách các Trang Facebook mà tài khoản của bạn đang quản lý. Chọn trang muốn kết nối vào CRM.
@@ -735,7 +774,7 @@ export default function FacebookConfigPage() {
             Xác nhận xóa vĩnh viễn
           </Button>,
         ]}
-        width={500}
+        width={isMobile ? '96vw' : 500}
       >
         {deleteModal.page && (
           <div>
@@ -794,12 +833,14 @@ export default function FacebookConfigPage() {
             />
             {deleteConfirmText.length > 0 && deleteConfirmText !== 'DELETE' && (
               <Text type="danger" style={{ fontSize: 12, marginTop: 4, display: 'block' }}>
-                ❌ Vui lòng nhập đúng: <b>DELETE</b>
+                <CloseCircleOutlined style={{ marginRight: 4 }} />
+                Vui lòng nhập đúng: <b>DELETE</b>
               </Text>
             )}
             {deleteConfirmText === 'DELETE' && (
               <Text style={{ fontSize: 12, marginTop: 4, display: 'block', color: '#10b981' }}>
-                ✅ Đã xác nhận — nhấn nút đỏ bên dưới để tiến hành xóa
+                <CheckCircleOutlined style={{ marginRight: 4 }} />
+                Đã xác nhận — nhấn nút đỏ bên dưới để tiến hành xóa
               </Text>
             )}
           </div>
