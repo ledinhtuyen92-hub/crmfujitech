@@ -637,6 +637,7 @@ class SocialLeadViewSet(viewsets.ModelViewSet):
         "messages": ["zalo.view", "crm.view_all", "crm.view_assigned"],
         "notes": ["zalo.view", "crm.view_all", "crm.view_assigned"],
         "assign": "zalo.view",
+        "mark_all_read": "zalo.view",
     }
 
     def get_queryset(self):
@@ -854,6 +855,25 @@ class SocialLeadViewSet(viewsets.ModelViewSet):
             {"error": "Không tìm thấy thông tin liên hệ nào trong lịch sử tin nhắn của hội thoại này."},
             status=status.HTTP_400_BAD_REQUEST
         )
+
+    @action(detail=False, methods=["post"], url_path="mark-all-read")
+    def mark_all_read(self, request):
+        """Đánh dấu tất cả hội thoại Zalo chưa đọc (trong phạm vi quyền) là đã đọc."""
+        user = request.user
+        if not (user.role and user.role.permissions.filter(code="zalo.view").exists()):
+            return Response(
+                {"detail": "Bạn không có quyền đánh dấu đã đọc hội thoại Zalo."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        qs = self.get_queryset().filter(has_unread_message=True)
+        oa_config_id = request.data.get("oa_config")
+        if oa_config_id and str(oa_config_id) != "all":
+            qs = qs.filter(oa_config_id=oa_config_id)
+        updated = qs.update(has_unread_message=False, unread_count=0)
+        return Response({
+            "detail": f"Đã đánh dấu {updated} hội thoại Zalo là đã đọc.",
+            "updated": updated,
+        })
 
     @action(detail=True, methods=["post"], url_path="assign")
     def assign(self, request, pk=None):

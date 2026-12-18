@@ -362,6 +362,7 @@ class FacebookLeadViewSet(mixins.UpdateModelMixin, mixins.DestroyModelMixin, vie
         "send_message": "facebook.chat",
         "create_customer": "facebook.create_customer",
         "assign": "facebook.assign",
+        "mark_all_read": "facebook.view_inbox",
     }
 
     def get_queryset(self):
@@ -613,6 +614,19 @@ class FacebookLeadViewSet(mixins.UpdateModelMixin, mixins.DestroyModelMixin, vie
         except Exception as e:
             logger.error(f"[SyncMessages Action] Lead {pk}: {e}")
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=False, methods=["post"], url_path="mark-all-read")
+    def mark_all_read(self, request):
+        """Đánh dấu tất cả hội thoại Facebook chưa đọc (trong phạm vi quyền) là đã đọc."""
+        qs = self.get_queryset().filter(has_unread_message=True)
+        page_config_id = request.data.get("page_config")
+        if page_config_id and str(page_config_id) != "all":
+            qs = qs.filter(page_config_id=page_config_id)
+        updated = qs.update(has_unread_message=False, unread_count=0)
+        return Response({
+            "detail": f"Đã đánh dấu {updated} hội thoại Facebook là đã đọc.",
+            "updated": updated,
+        })
 
     @action(detail=True, methods=["post"], url_path="rescan-phone")
     def rescan_phone(self, request, pk=None):

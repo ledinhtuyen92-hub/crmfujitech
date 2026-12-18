@@ -372,3 +372,116 @@ class WebPushIntegrationTests(TestCase):
         res = self.client.get("/api/notifications/unread-count/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data["app_badge_count"], 5)
+
+    def test_mark_all_read_and_clear_badge_endpoints(self):
+        from chat.models import ChatMessage
+        from facebook_integration.models import FacebookLead, FacebookPageConfig
+        from users.models import CompanySettings
+        from zalo_integration.models import SocialLead, ZaloOaConfig
+
+        CompanySettings.objects.get_or_create(
+            company=self.company,
+            defaults={"active_modules": ["crm", "zalo", "facebook"]},
+        )
+
+        # Without zalo.view / facebook.view_inbox, mark-all-read endpoints return 403
+        self.assertEqual(
+            self.client.post("/api/zalo/social-leads/mark-all-read/", {}, format="json").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post("/api/facebook/leads/mark-all-read/", {}, format="json").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        perm_zalo_view, _ = Permission.objects.get_or_create(
+            code="zalo.view",
+            defaults={"name": "Xem Zalo Inbox", "module": "zalo"},
+        )
+        perm_fb_view, _ = Permission.objects.get_or_create(
+            code="facebook.view_inbox",
+            defaults={"name": "Xem Facebook Inbox", "module": "facebook"},
+        )
+        self.role_zalo.permissions.add(perm_zalo_view, perm_fb_view)
+
+        oa1 = ZaloOaConfig.objects.create(company=self.company, oa_name="OA1", oa_id="oa_mr_1", is_active=True)
+        oa2 = ZaloOaConfig.objects.create(company=self.company, oa_name="OA2", oa_id="oa_mr_2", is_active=True)
+        z1 = SocialLead.objects.create(
+            company=self.company, oa_config=oa1, social_id="zmr1", display_name="Z1",
+            has_unread_message=True, unread_count=3,
+        )
+        z2 = SocialLead.objects.create(
+            company=self.company, oa_config=oa2, social_id="zmr2", display_name="Z2",
+            has_unread_message=True, unread_count=4,
+        )
+
+        res_z_oa1 = self.client.post(
+            "/api/zalo/social-leads/mark-all-read/",
+            {"oa_config": oa1.id},
+            format="json",
+        )
+        self.assertEqual(res_z_oa1.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_z_oa1.data["updated"], 1)
+        z1.refresh_from_db()
+        z2.refresh_from_db()
+        self.assertFalse(z1.has_unread_message)
+        self.assertEqual(z1.unread_count, 0)
+        self.assertTrue(z2.has_unread_message)
+
+        res_z_all = self.client.post("/api/zalo/social-leads/mark-all-read/", {}, format="json")
+        self.assertEqual(res_z_all.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_z_all.data["updated"], 1)
+        z2.refresh_from_db()
+        self.assertFalse(z2.has_unread_message)
+
+        page1 = FacebookPageConfig.objects.create(company=self.company, page_name="P1", page_id="fb_mr_1", is_active=True)
+        fb_a = FacebookLead.objects.create(
+            company=self.company, page_config=page1, fb_user_id="fbmr_a", fb_user_name="FB A",
+            has_unread_message=True, unread_count=2, assigned_to=self.user_a,
+        )
+        fb_b = FacebookLead.objects.create(
+            company=self.company, page_config=page1, fb_user_id="fbmr_b", fb_user_name="FB B",
+            has_unread_message=True, unread_count=5, assigned_to=self.user_b,
+        )
+        res_fb = self.client.post(
+            "/api/facebook/leads/mark-all-read/",
+            {"page_config": page1.id},
+            format="json",
+        )
+        self.assertEqual(res_fb.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_fb.data["updated"], 1)
+        fb_a.refresh_from_db()
+        fb_b.refresh_from_db()
+        self.assertFalse(fb_a.has_unread_message)
+        self.assertEqual(fb_a.unread_count, 0)
+        self.assertTrue(fb_b.has_unread_message)
+
+        # Now seed unread items across Notification, Chat, Zalo, and scoped Facebook for clear-badge
+        create_notification(
+            company=self.company,
+            recipient=self.user_a,
+            notif_type=Notification.TYPE_ORDER_NEW,
+            title="Bell",
+            message="Hi",
+        )
+        conv = Conversation.objects.create(company=self.company, type="direct", created_by=self.user_b)
+        part_a = ConversationParticipant.objects.create(conversation=conv, user=self.user_a, last_read_message_id=0)
+        ConversationParticipant.objects.create(conversation=conv, user=self.user_b, last_read_message_id=0)
+        msg = ChatMessage.objects.create(conversation=conv, sender=self.user_b, content="Ping")
+        SocialLead.objects.filter(pk=z1.pk).update(has_unread_message=True, unread_count=2)
+        FacebookLead.objects.filter(pk=fb_a.pk).update(has_unread_message=True, unread_count=3)
+
+        clear_res = self.client.post("/api/notifications/push/clear-badge/", {}, format="json")
+        self.assertEqual(clear_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(clear_res.data["app_badge_count"], 0)
+
+        self.assertEqual(Notification.objects.filter(recipient=self.user_a, is_read=False).count(), 0)
+        part_a.refresh_from_db()
+        self.assertEqual(part_a.last_read_message_id, msg.id)
+        z1.refresh_from_db()
+        fb_a.refresh_from_db()
+        fb_b.refresh_from_db()
+        self.assertFalse(z1.has_unread_message)
+        self.assertFalse(fb_a.has_unread_message)
+        # user_b's assigned lead stays unread
+        self.assertTrue(fb_b.has_unread_message)

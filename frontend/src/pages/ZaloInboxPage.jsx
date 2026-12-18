@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import {
-  Avatar, Badge, Button, Col, Divider, Empty, Input, Modal, Drawer,
+  Avatar, Badge, Button, Col, Divider, Empty, Input, Modal, Drawer, Popconfirm,
   Row, Select, Space, Spin, Switch, Tag, Tooltip, Typography, Form, message, Upload,
   Tabs, Radio, Popover, theme
 } from 'antd'
@@ -546,6 +546,8 @@ export default function ZaloInboxPage() {
     }
   }
 
+  const [markingAllRead, setMarkingAllRead] = useState(false)
+
   const handleToggleGlobalAi = async (oaId, checked) => {
     try {
       await api.patch(`/zalo/config/${oaId}/`, { is_ai_active: checked })
@@ -553,6 +555,30 @@ export default function ZaloInboxPage() {
       message.success(`Đã ${checked ? 'Bật' : 'Tắt'} AI toàn cục cho Zalo OA!`)
     } catch {
       message.error('Không thể thay đổi trạng thái AI toàn cục')
+    }
+  }
+
+  const handleMarkAllRead = async () => {
+    setMarkingAllRead(true)
+    try {
+      const payload = {}
+      if (selectedOaFilter && selectedOaFilter !== 'all') {
+        payload.oa_config = selectedOaFilter
+      }
+      const { data } = await api.post('/zalo/social-leads/mark-all-read/', payload)
+      setLeads(prev => prev.map(item => ({
+        ...item,
+        has_unread_message: false,
+        unread_count: 0,
+      })))
+      fetchLeads(true)
+      window.dispatchEvent(new Event('refresh-notifications'))
+      message.success(data?.detail || 'Đã đánh dấu tất cả hội thoại Zalo là đã đọc.')
+    } catch (err) {
+      const detail = err?.response?.data?.detail || 'Không thể đánh dấu tất cả là đã đọc.'
+      message.error(detail)
+    } finally {
+      setMarkingAllRead(false)
     }
   }
 
@@ -1049,6 +1075,22 @@ export default function ZaloInboxPage() {
               </Select>
             </>
           )}
+          <Popconfirm
+            title="Đánh dấu tất cả hội thoại chưa đọc là đã đọc?"
+            description={selectedOaFilter && selectedOaFilter !== 'all' ? 'Áp dụng cho Zalo OA đang lọc.' : 'Áp dụng cho tất cả Zalo OA trong phạm vi quyền của bạn.'}
+            okText="Đồng ý"
+            cancelText="Hủy"
+            onConfirm={handleMarkAllRead}
+          >
+            <Button
+              size="small"
+              icon={<CheckCircleOutlined />}
+              loading={markingAllRead}
+              title="Đánh dấu tất cả đã đọc"
+            >
+              Đọc hết
+            </Button>
+          </Popconfirm>
           <Button size="small" icon={<ReloadOutlined />} onClick={handleRefresh} title="Làm mới" />
         </div>
       </div>

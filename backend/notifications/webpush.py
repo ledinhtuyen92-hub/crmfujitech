@@ -32,16 +32,16 @@ def _build_vapid_instance(private_key_raw: str):
     return Vapid.from_string(private_key_raw)
 
 
-def _count_omnichannel_unread(model_cls, user, perm_codes: set[str], view_all_perm: str, view_unassigned_perm: str, view_perm: str, exclude_archived: bool = False) -> int:
-    """Đếm tổng số tin nhắn chưa đọc trên Zalo / Facebook theo đúng phạm vi quyền của user."""
-    from django.db.models import Case, IntegerField, Q, Sum, Value, When
+def _scoped_omnichannel_unread_qs(model_cls, user, perm_codes: set[str], view_all_perm: str, view_unassigned_perm: str, view_perm: str, exclude_archived: bool = False):
+    """Trả về QuerySet các hội thoại chưa đọc thuộc phạm vi quyền của user (hoặc None nếu không có quyền)."""
+    from django.db.models import Q
 
     if not user.company_id:
-        return 0
+        return None
 
     is_admin = bool(user.is_superuser or user.is_company_admin)
     if not is_admin and not ({view_all_perm, view_unassigned_perm, view_perm} & perm_codes):
-        return 0
+        return None
 
     qs = model_cls.objects.filter(company_id=user.company_id, has_unread_message=True)
     if exclude_archived:
@@ -52,6 +52,18 @@ def _count_omnichannel_unread(model_cls, user, perm_codes: set[str], view_all_pe
             qs = qs.filter(Q(assigned_to__isnull=True) | Q(assigned_to_id=user.id))
         else:
             qs = qs.filter(assigned_to_id=user.id)
+    return qs
+
+
+def _count_omnichannel_unread(model_cls, user, perm_codes: set[str], view_all_perm: str, view_unassigned_perm: str, view_perm: str, exclude_archived: bool = False) -> int:
+    """Đếm tổng số tin nhắn chưa đọc trên Zalo / Facebook theo đúng phạm vi quyền của user."""
+    from django.db.models import Case, IntegerField, Sum, Value, When
+
+    qs = _scoped_omnichannel_unread_qs(
+        model_cls, user, perm_codes, view_all_perm, view_unassigned_perm, view_perm, exclude_archived=exclude_archived
+    )
+    if qs is None:
+        return 0
 
     agg = qs.aggregate(
         total=Sum(
@@ -63,6 +75,76 @@ def _count_omnichannel_unread(model_cls, user, perm_codes: set[str], view_all_pe
         )
     )
     return int(agg.get("total") or 0)
+
+
+def clear_user_app_badge_unread(user_id: int) -> dict[str, int]:
+    """Đánh dấu đã đọc toàn bộ thông báo CRM, Chat nội bộ, Zalo và Facebook thuộc phạm vi của user."""
+    from django.db.models import Max
+    from users.models import User
+    from .models import Notification
+
+    result = {"notifications": 0, "chat": 0, "zalo": 0, "facebook": 0}
+    user = User.objects.select_related("role").filter(id=user_id, is_active=True).first()
+    if not user:
+        return result
+
+    perm_codes: set[str] = set()
+    if not (user.is_superuser or user.is_company_admin) and user.role_id:
+        perm_codes = set(user.role.permissions.values_list("code", flat=True))
+
+    result["notifications"] = Notification.objects.filter(recipient_id=user_id, is_read=False).update(is_read=True)
+
+    try:
+        from chat.models import ChatMessage, ConversationParticipant
+
+        participants = list(ConversationParticipant.objects.filter(user_id=user_id, is_hidden=False))
+        conv_ids = [p.conversation_id for p in participants]
+        latest_by_conv = {}
+        if conv_ids:
+            latest_by_conv = dict(
+                ChatMessage.objects.filter(conversation_id__in=conv_ids, is_deleted=False)
+                .order_by()
+                .values("conversation_id")
+                .annotate(max_id=Max("id"))
+                .values_list("conversation_id", "max_id")
+            )
+        now = timezone.now()
+        updated_chat = 0
+        for part in participants:
+            max_id = latest_by_conv.get(part.conversation_id) or 0
+            if max_id > (part.last_read_message_id or 0):
+                part.last_read_message_id = max_id
+                part.last_read_at = now
+                part.save(update_fields=["last_read_message_id", "last_read_at"])
+                updated_chat += 1
+        result["chat"] = updated_chat
+    except Exception as exc:
+        logger.warning("Không thể xóa trạng thái chưa đọc chat nội bộ: %s", exc)
+
+    try:
+        from zalo_integration.models import SocialLead
+
+        z_qs = _scoped_omnichannel_unread_qs(
+            SocialLead, user, perm_codes, "zalo.view_all_inbox", "zalo.view_unassigned_inbox", "zalo.view"
+        )
+        if z_qs is not None:
+            result["zalo"] = z_qs.update(has_unread_message=False, unread_count=0)
+    except Exception:
+        pass
+
+    try:
+        from facebook_integration.models import FacebookLead
+
+        f_qs = _scoped_omnichannel_unread_qs(
+            FacebookLead, user, perm_codes, "facebook.view_all_inbox", "facebook.view_unassigned_inbox", "facebook.view_inbox",
+            exclude_archived=False,
+        )
+        if f_qs is not None:
+            result["facebook"] = f_qs.update(has_unread_message=False, unread_count=0)
+    except Exception:
+        pass
+
+    return result
 
 
 def get_user_app_badge_count(user_id: int, min_badge: int = 1) -> int:
@@ -114,24 +196,32 @@ def get_user_app_badge_count(user_id: int, min_badge: int = 1) -> int:
     # 2. Chat nội bộ chưa đọc
     if prefs.get("chat", True):
         try:
-            from chat.models import ChatMessage
+            from django.db.models import OuterRef, Subquery
+            from django.db.models.functions import Coalesce
+            from chat.models import ChatMessage, ConversationParticipant
+
+            visible_conv_ids = ConversationParticipant.objects.filter(
+                user_id=user_id,
+                is_hidden=False,
+                conversation__is_active=True,
+            ).values_list("conversation_id", flat=True)
+            my_last_read_subq = ConversationParticipant.objects.filter(
+                conversation_id=OuterRef("conversation_id"),
+                user_id=user_id,
+            ).values("last_read_message_id")[:1]
 
             total += (
                 ChatMessage.objects.filter(
-                    conversation__participants__user_id=user_id,
-                    conversation__participants__is_hidden=False,
-                    conversation__is_active=True,
+                    conversation_id__in=visible_conv_ids,
                     is_deleted=False,
                 )
-                .filter(
-                    Q(conversation__participants__last_read_message_id__isnull=True)
-                    | Q(id__gt=F("conversation__participants__last_read_message_id"))
-                )
+                .annotate(my_last_read=Coalesce(Subquery(my_last_read_subq), 0))
+                .filter(id__gt=F("my_last_read"))
                 .exclude(sender_id=user_id)
                 .count()
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Không thể đếm tin nhắn chat nội bộ chưa đọc: %s", exc)
 
     # 3. Tin nhắn Zalo OA chưa đọc
     if prefs.get("zalo", True):

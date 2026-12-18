@@ -698,3 +698,21 @@ def push_test(request):
         return Response({"detail": f"Đã gửi thông báo thử tới {result['sent']} thiết bị.", "result": result})
     except Exception as exc:
         return _format_push_server_error(exc)
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def push_clear_badge(request):
+    """POST /api/notifications/push/clear-badge/ — Đánh dấu tất cả đã đọc để xóa số badge trên icon."""
+    try:
+        from .webpush import clear_user_app_badge_unread, get_user_app_badge_count
+
+        stats = clear_user_app_badge_unread(request.user.id)
+        remaining = get_user_app_badge_count(request.user.id, min_badge=0)
+        return Response({
+            "detail": "Đã đánh dấu tất cả là đã đọc và đặt lại số thông báo trên biểu tượng.",
+            "cleared": stats,
+            "app_badge_count": remaining,
+        })
+    except Exception as exc:
+        return _format_push_server_error(exc)

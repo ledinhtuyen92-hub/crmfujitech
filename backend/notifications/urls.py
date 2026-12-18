@@ -18,6 +18,7 @@ urlpatterns = [
     path("push/subscribe/", views.push_subscribe, name="push-subscribe"),
     path("push/unsubscribe/", views.push_unsubscribe, name="push-unsubscribe"),
     path("push/test/", views.push_test, name="push-test"),
+    path("push/clear-badge/", views.push_clear_badge, name="push-clear-badge"),
     path("<int:pk>/read/", views.NotificationMarkReadView.as_view(), name="mark-read"),
     path("", include(router.urls)),
 ]

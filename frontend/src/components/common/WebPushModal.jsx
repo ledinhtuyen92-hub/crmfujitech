@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Divider, Modal, Space, Spin, Switch, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Divider, Modal, Popconfirm, Space, Spin, Switch, Tag, Typography, message } from 'antd'
 import {
   BellOutlined,
   CheckCircleOutlined,
@@ -20,6 +20,7 @@ import {
   getWebPushPreferences,
   getWebPushStatus,
   subscribeDeviceToPush,
+  syncAppBadge,
   unsubscribeDeviceFromPush,
   updateWebPushPreferences,
 } from '../../utils/webPush'
@@ -82,6 +83,7 @@ export default function WebPushModal({ open, onClose, isMobile, onStatusChange }
   const [savingKey, setSavingKey] = useState(null)
   const [loading, setLoading] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [clearingBadge, setClearingBadge] = useState(false)
 
   const refreshStatus = useCallback(async () => {
     const info = await getWebPushStatus()
@@ -164,6 +166,21 @@ export default function WebPushModal({ open, onClose, isMobile, onStatusChange }
       message.error(detail)
     } finally {
       setTesting(false)
+    }
+  }
+
+  const handleClearBadge = async () => {
+    setClearingBadge(true)
+    try {
+      const { data } = await api.post('/notifications/push/clear-badge/')
+      syncAppBadge(data?.app_badge_count ?? 0)
+      window.dispatchEvent(new Event('refresh-notifications'))
+      message.success(data?.detail || 'Đã đánh dấu tất cả là đã đọc và đặt lại số thông báo.')
+    } catch (err) {
+      const detail = err?.response?.data?.detail || 'Không thể đặt lại số thông báo trên biểu tượng.'
+      message.error(detail)
+    } finally {
+      setClearingBadge(false)
     }
   }
 
@@ -329,6 +346,21 @@ export default function WebPushModal({ open, onClose, isMobile, onStatusChange }
               </Button>
             </>
           )}
+          <Popconfirm
+            title="Đánh dấu tất cả là đã đọc?"
+            description="Toàn bộ thông báo, tin nhắn nội bộ, Zalo & Facebook chưa đọc (trong quyền của bạn) sẽ chuyển sang đã đọc và đặt lại số badge về 0."
+            okText="Đồng ý"
+            cancelText="Hủy"
+            onConfirm={handleClearBadge}
+          >
+            <Button
+              block
+              icon={<CheckCircleOutlined />}
+              loading={clearingBadge}
+            >
+              Đánh dấu tất cả đã đọc (Xóa số badge)
+            </Button>
+          </Popconfirm>
         </Space>
       </div>
     </Modal>
