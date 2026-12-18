@@ -1188,9 +1188,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           id="main-content-scroll"
           style={{
             margin: '0',
-            padding: (location.pathname.includes('/inbox') || (isMobile && location.pathname.startsWith('/internal-chat')))
-              ? 0
-              : (isMobile ? '12px 12px calc(76px + env(safe-area-inset-bottom, 0px))' : '24px'),
+            padding: 0,
             flex: 1,
             minHeight: 0,
             display: 'flex',
@@ -1202,17 +1200,41 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
           }}
         >
-          {maintenanceMode && (
-            <Alert
-              message="⚠️ HỆ THỐNG ĐANG TRONG CHẾ ĐỘ BẢO TRÌ DỮ LIỆU"
-              description="Toàn bộ chức năng thêm, sửa, xóa dữ liệu trên hệ thống tạm thời bị khóa để phục vụ bảo trì kỹ thuật. Bạn vẫn có thể tra cứu, truy cập và xem báo cáo bình thường."
-              type="warning"
-              showIcon
-              banner
-              style={{ marginBottom: isMobile ? 12 : 20, borderRadius: 8, border: '1px solid #f59e0b', background: '#fffbeb', color: '#b45309', fontWeight: 500 }}
-            />
-          )}
-          {children}
+          {(() => {
+            const isFullViewportPage =
+              location.pathname.includes('/inbox') ||
+              (isMobile && location.pathname.startsWith('/internal-chat'))
+            const pageBody = (
+              <>
+                {maintenanceMode && (
+                  <Alert
+                    message="HỆ THỐNG ĐANG TRONG CHẾ ĐỘ BẢO TRÌ DỮ LIỆU"
+                    description="Toàn bộ chức năng thêm, sửa, xóa dữ liệu trên hệ thống tạm thời bị khóa để phục vụ bảo trì kỹ thuật. Bạn vẫn có thể tra cứu, truy cập và xem báo cáo bình thường."
+                    type="warning"
+                    showIcon
+                    banner
+                    style={{ marginBottom: isMobile ? 12 : 20, borderRadius: 8, border: '1px solid #f59e0b', background: '#fffbeb', color: '#b45309', fontWeight: 500 }}
+                  />
+                )}
+                {children}
+              </>
+            )
+            if (isFullViewportPage) return pageBody
+            return (
+              <div
+                style={{
+                  padding: isMobile ? '12px 12px calc(76px + env(safe-area-inset-bottom, 0px))' : '24px',
+                  flex: '1 0 auto',
+                  width: '100%',
+                  minWidth: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                }}
+              >
+                {pageBody}
+              </div>
+            )
+          })()}
         </Content>
       </Layout>
 
