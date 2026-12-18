@@ -72,6 +72,33 @@ const { Header, Sider, Content } = Layout
 const { Text, Title } = Typography
 const { useBreakpoint } = Grid
 
+const MOBILE_ROUTE_TITLES = [
+  ['/dashboard', 'Tổng quan'],
+  ['/orders', 'Đơn hàng'],
+  ['/quotations', 'Báo giá'],
+  ['/customers', 'Khách hàng'],
+  ['/inventory', 'Kho vận'],
+  ['/products', 'Sản phẩm & Dịch vụ'],
+  ['/production', 'Sản xuất'],
+  ['/delivery', 'Giao hàng'],
+  ['/warranty', 'Bảo hành'],
+  ['/approvals', 'Phê duyệt'],
+  ['/announcements', 'Thông báo nội bộ'],
+  ['/internal-chat', 'Chat nội bộ'],
+  ['/zalo/inbox', 'Zalo Inbox'],
+  ['/zalo/campaigns', 'Chiến dịch ZNS'],
+  ['/facebook/inbox', 'Facebook Inbox'],
+  ['/facebook/bot', 'Auto Bot Fanpage'],
+  ['/live/', 'Live Studio'],
+  ['/settings/', 'Cài đặt'],
+  ['/admin/', 'Quản trị hệ thống'],
+]
+
+function getMobilePageTitle(pathname = '') {
+  const match = MOBILE_ROUTE_TITLES.find(([prefix]) => pathname.startsWith(prefix))
+  return match ? match[1] : 'Fujitech CRM'
+}
+
 function MainLayout({ children, isDarkMode, toggleTheme }) {
   const location = useLocation()
   const { token } = theme.useToken()
@@ -81,6 +108,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
   const [drawerVisible, setDrawerVisible] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [headerCollapsed, setHeaderCollapsed] = useState(false)
+  const isEffectiveHeaderCollapsed = !isMobile && headerCollapsed
   
   const { user, logout, isSuperAdmin, isCompanyAdmin, hasPermission, maintenanceMode, isModuleActive } = useAuth()
   const { totalUnreadCount = 0 } = useChat() || {}
@@ -673,37 +701,46 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             flexShrink: 0,
             zIndex: 101,
             paddingTop: iosTopSafePadding,
-            background: headerCollapsed
+            background: isEffectiveHeaderCollapsed
               ? token.colorBgLayout
-              : (isDarkMode
-                ? '#1e293b'
-                : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)'),
-            boxShadow: headerCollapsed
+              : isMobile
+                ? (isDarkMode ? '#0f172a' : 'rgba(255, 255, 255, 0.96)')
+                : (isDarkMode
+                  ? '#1e293b'
+                  : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)'),
+            backdropFilter: isMobile ? 'blur(12px)' : 'none',
+            WebkitBackdropFilter: isMobile ? 'blur(12px)' : 'none',
+            borderBottom: isMobile
+              ? (isDarkMode ? '1px solid rgba(255, 255, 255, 0.08)' : '1px solid #e2e8f0')
+              : 'none',
+            boxShadow: isEffectiveHeaderCollapsed
               ? 'none'
-              : (isDarkMode
-                ? '0 2px 12px rgba(0, 0, 0, 0.28)'
-                : '0 2px 12px rgba(15, 23, 42, 0.06)'),
+              : isMobile
+                ? '0 1px 4px rgba(15, 23, 42, 0.04)'
+                : (isDarkMode
+                  ? '0 2px 12px rgba(0, 0, 0, 0.28)'
+                  : '0 2px 12px rgba(15, 23, 42, 0.06)'),
           }}
         >
           <Header
             style={{
-              height: headerCollapsed ? 0 : (isMobile ? 'auto' : 80),
-              minHeight: headerCollapsed ? 0 : (isMobile ? 54 : 80),
+              height: isEffectiveHeaderCollapsed ? 0 : (isMobile ? 56 : 80),
+              minHeight: isEffectiveHeaderCollapsed ? 0 : (isMobile ? 56 : 80),
               lineHeight: 'normal',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: isMobile ? 8 : 16,
+              gap: isMobile ? 10 : 16,
               background: 'transparent',
               boxShadow: 'none',
-              padding: headerCollapsed ? 0 : (isMobile ? '8px 14px' : '0 24px'),
+              padding: isEffectiveHeaderCollapsed ? 0 : (isMobile ? '0 12px' : '0 24px'),
               position: 'relative',
               zIndex: 10,
               flexShrink: 0,
               overflow: 'hidden',
               transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-              opacity: headerCollapsed ? 0 : 1,
-              visibility: headerCollapsed ? 'hidden' : 'visible',
+              opacity: isEffectiveHeaderCollapsed ? 0 : 1,
+              visibility: isEffectiveHeaderCollapsed ? 'hidden' : 'visible',
             }}
           >
           <div
@@ -718,9 +755,20 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             {isMobile && (
               <Button
                 type="text"
-                icon={<MenuOutlined style={{ fontSize: 19 }} />}
+                aria-label="Mở menu"
+                icon={<MenuOutlined style={{ fontSize: 18, color: isDarkMode ? '#e2e8f0' : '#0f172a' }} />}
                 onClick={() => setDrawerVisible(true)}
-                style={{ marginLeft: -6, flexShrink: 0, padding: '4px 6px' }}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  background: isDarkMode ? 'rgba(255, 255, 255, 0.08)' : '#f1f5f9',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  padding: 0,
+                }}
               />
             )}
             <div
@@ -741,49 +789,77 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             >
               <SmileOutlined style={{ fontSize: 24, color: isDarkMode ? '#60a5fa' : '#2563eb', animation: 'wave 2.5s infinite', transformOrigin: '70% 70%' }} />
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 1 : 2, minWidth: 0, flex: 1, overflow: 'hidden' }}>
-              <Title
-                level={3}
-                style={{
-                  margin: 0,
-                  fontSize: isMobile ? 15 : 22,
-                  fontWeight: 800,
-                  wordBreak: 'break-word',
-                  fontFamily: "'Inter', sans-serif",
-                  lineHeight: 1.25,
-                  whiteSpace: isMobile ? 'nowrap' : 'normal',
-                  overflow: isMobile ? 'hidden' : 'visible',
-                  textOverflow: isMobile ? 'ellipsis' : 'clip',
-                }}
-              >
-                <span
-                  style={{
-                    backgroundImage: isDarkMode 
-                      ? 'linear-gradient(90deg, #60a5fa, #c084fc)' 
-                      : 'linear-gradient(90deg, #2563eb, #9333ea)',
-                    WebkitBackgroundClip: 'text',
-                    backgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    color: 'transparent',
-                  }}
-                >
-                  Xin chào, {user?.full_name || user?.username}!
-                </span>
-              </Title>
-              <Text
-                type="secondary"
-                style={{
-                  fontSize: isMobile ? 11 : 13,
-                  fontWeight: 500,
-                  fontFamily: "'Inter', sans-serif",
-                  lineHeight: 1.3,
-                  whiteSpace: isMobile ? 'nowrap' : 'normal',
-                  overflow: isMobile ? 'hidden' : 'visible',
-                  textOverflow: isMobile ? 'ellipsis' : 'clip',
-                }}
-              >
-                {greetingMessage}
-              </Text>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 0 : 2, minWidth: 0, flex: 1, overflow: 'hidden' }}>
+              {isMobile ? (
+                <>
+                  <Text
+                    strong
+                    style={{
+                      fontSize: 16,
+                      fontWeight: 700,
+                      color: isDarkMode ? '#f8fafc' : '#0f172a',
+                      lineHeight: 1.2,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      letterSpacing: '-0.01em',
+                    }}
+                  >
+                    {getMobilePageTitle(location.pathname)}
+                  </Text>
+                  <Text
+                    type="secondary"
+                    style={{
+                      fontSize: 11,
+                      lineHeight: 1.25,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {user?.company_name ? `${displayName} • ${user.company_name}` : displayName}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Title
+                    level={3}
+                    style={{
+                      margin: 0,
+                      fontSize: 22,
+                      fontWeight: 800,
+                      wordBreak: 'break-word',
+                      fontFamily: "'Inter', sans-serif",
+                      lineHeight: 1.25,
+                    }}
+                  >
+                    <span
+                      style={{
+                        backgroundImage: isDarkMode 
+                          ? 'linear-gradient(90deg, #60a5fa, #c084fc)' 
+                          : 'linear-gradient(90deg, #2563eb, #9333ea)',
+                        WebkitBackgroundClip: 'text',
+                        backgroundClip: 'text',
+                        WebkitTextFillColor: 'transparent',
+                        color: 'transparent',
+                      }}
+                    >
+                      Xin chào, {user?.full_name || user?.username}!
+                    </span>
+                  </Title>
+                  <Text
+                    type="secondary"
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 500,
+                      fontFamily: "'Inter', sans-serif",
+                      lineHeight: 1.3,
+                    }}
+                  >
+                    {greetingMessage}
+                  </Text>
+                </>
+              )}
             </div>
             <style>
               {`
@@ -801,13 +877,34 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             </style>
           </div>
 
-          <Space size={isMobile ? 12 : 20} align="center" style={{ flexShrink: 0 }}>
-            <Switch
-              checked={isDarkMode}
-              checkedChildren={<MoonOutlined />}
-              unCheckedChildren={<SunOutlined />}
-              onChange={toggleTheme}
-            />
+          <Space size={isMobile ? 8 : 20} align="center" style={{ flexShrink: 0 }}>
+            {isMobile ? (
+              <Button
+                type="text"
+                aria-label="Đổi giao diện Sáng/Tối"
+                onClick={toggleTheme}
+                icon={isDarkMode
+                  ? <SunOutlined style={{ fontSize: 17, color: '#fbbf24' }} />
+                  : <MoonOutlined style={{ fontSize: 17, color: '#475569' }} />}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: '50%',
+                  background: isDarkMode ? 'rgba(255, 255, 255, 0.08)' : '#f1f5f9',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: 0,
+                }}
+              />
+            ) : (
+              <Switch
+                checked={isDarkMode}
+                checkedChildren={<MoonOutlined />}
+                unCheckedChildren={<SunOutlined />}
+                onChange={toggleTheme}
+              />
+            )}
 
             <Popover
               content={
@@ -898,14 +995,32 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
               open={notifVisible}
               onOpenChange={handleNotifVisibleChange}
             >
-              <Badge count={unreadCount} offset={[-2, 4]} size="small">
-                <BellOutlined
-                  style={{
-                    color: token.colorTextSecondary,
-                    cursor: 'pointer',
-                    fontSize: 20,
-                  }}
-                />
+              <Badge count={unreadCount} offset={isMobile ? [-4, 4] : [-2, 4]} size="small">
+                {isMobile ? (
+                  <Button
+                    type="text"
+                    aria-label="Thông báo"
+                    icon={<BellOutlined style={{ fontSize: 17, color: isDarkMode ? '#e2e8f0' : '#334155' }} />}
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: '50%',
+                      background: isDarkMode ? 'rgba(255, 255, 255, 0.08)' : '#f1f5f9',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 0,
+                    }}
+                  />
+                ) : (
+                  <BellOutlined
+                    style={{
+                      color: token.colorTextSecondary,
+                      cursor: 'pointer',
+                      fontSize: 20,
+                    }}
+                  />
+                )}
               </Badge>
             </Popover>
 
@@ -948,7 +1063,8 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           </Space>
         </Header>
 
-          {/* Toggle Header Button — luôn bám sát mép dưới Header và không bị che bởi tai thỏ iPhone */}
+          {/* Toggle Header Button (chỉ hiển thị trên Desktop; mobile luôn giữ App Bar 56px gọn đẹp) */}
+          {!isMobile && (
           <div
             onClick={() => setHeaderCollapsed(!headerCollapsed)}
             role="button"
@@ -956,10 +1072,10 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             style={{
               position: 'absolute',
               top: '100%',
-              right: isMobile ? 12 : 24,
+              right: 24,
               zIndex: 102,
-              width: isMobile ? 42 : 34,
-              height: isMobile ? 22 : 16,
+              width: 34,
+              height: 16,
               background: token.colorBgContainer,
               border: '1px solid #cbd5e1',
               borderTop: 'none',
@@ -983,6 +1099,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           >
             {headerCollapsed ? <DownOutlined style={{ fontSize: 11, fontWeight: 900 }} /> : <UpOutlined style={{ fontSize: 11, fontWeight: 900 }} />}
           </div>
+          )}
         </div>
 
         <Content
