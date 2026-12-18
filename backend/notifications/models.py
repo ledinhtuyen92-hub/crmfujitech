@@ -287,3 +287,47 @@ class PushSubscription(models.Model):
 
     def __str__(self):
         return f"{self.user.full_name or self.user.username} - {self.device_label or 'Device'}"
+
+
+PUSH_CATEGORY_DEFAULTS = {
+    "orders": True,
+    "crm": True,
+    "announcements": True,
+    "chat": True,
+    "zalo": True,
+    "facebook": True,
+}
+
+
+class WebPushPreference(models.Model):
+    """Tùy chọn các loại thông báo đẩy ra màn hình thiết bị cho từng nhân viên."""
+
+    user = models.OneToOneField(
+        "users.User",
+        on_delete=models.CASCADE,
+        related_name="web_push_preference",
+        verbose_name="Người dùng",
+    )
+    categories = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name="Danh mục bật thông báo đẩy",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Tùy chọn thông báo đẩy"
+        verbose_name_plural = "Tùy chọn thông báo đẩy"
+
+    @classmethod
+    def get_normalized_for_user(cls, user) -> dict[str, bool]:
+        pref = cls.objects.filter(user=user).first()
+        merged = dict(PUSH_CATEGORY_DEFAULTS)
+        if pref and isinstance(pref.categories, dict):
+            for key in PUSH_CATEGORY_DEFAULTS:
+                if key in pref.categories:
+                    merged[key] = bool(pref.categories[key])
+        return merged
+
+    def __str__(self):
+        return f"Push preferences for {self.user.username}"

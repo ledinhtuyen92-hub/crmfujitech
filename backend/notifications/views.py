@@ -418,6 +418,7 @@ class InternalAnnouncementViewSet(viewsets.ModelViewSet):
                 body=short_body,
                 url="/announcements",
                 tag=f"announcement-{announcement.id}",
+                category="announcements",
             )
 
     def perform_update(self, serializer):
@@ -543,15 +544,52 @@ def push_vapid_public_key(request):
 def push_status(request):
     """GET /api/notifications/push/status/?endpoint=..."""
     try:
-        from .models import PushSubscription
+        from .models import PushSubscription, WebPushPreference
 
         endpoint = request.query_params.get("endpoint", "").strip()
         qs = PushSubscription.objects.filter(user=request.user, is_active=True)
         device_count = qs.count()
         subscribed = qs.filter(endpoint=endpoint).exists() if endpoint else device_count > 0
+        preferences = WebPushPreference.get_normalized_for_user(request.user)
         return Response({
             "subscribed": subscribed,
             "device_count": device_count,
+            "preferences": preferences,
+        })
+    except Exception as exc:
+        return _format_push_server_error(exc)
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([permissions.IsAuthenticated])
+def push_preferences(request):
+    """GET / PATCH /api/notifications/push/preferences/ — Tùy chọn loại thông báo đẩy của người dùng."""
+    try:
+        from .models import PUSH_CATEGORY_DEFAULTS, WebPushPreference
+
+        if request.method == "GET":
+            return Response({"preferences": WebPushPreference.get_normalized_for_user(request.user)})
+
+        incoming = request.data.get("preferences", request.data)
+        if not isinstance(incoming, dict):
+            return Response(
+                {"detail": "Dữ liệu tùy chọn thông báo không hợp lệ."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        pref, _ = WebPushPreference.objects.get_or_create(
+            user=request.user,
+            defaults={"categories": dict(PUSH_CATEGORY_DEFAULTS)},
+        )
+        current = WebPushPreference.get_normalized_for_user(request.user)
+        for key in PUSH_CATEGORY_DEFAULTS:
+            if key in incoming:
+                current[key] = bool(incoming[key])
+        pref.categories = current
+        pref.save(update_fields=["categories", "updated_at"])
+        return Response({
+            "detail": "Đã lưu tùy chọn thông báo đẩy.",
+            "preferences": current,
         })
     except Exception as exc:
         return _format_push_server_error(exc)

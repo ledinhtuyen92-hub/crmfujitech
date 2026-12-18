@@ -392,6 +392,7 @@ class ZaloWebhookView(APIView):
                     body=(message_text or "[Tin nhắn đính kèm]")[:180],
                     url=f"/zalo/inbox?lead={social_lead.id}",
                     tag=f"zalo-lead-{social_lead.id}",
+                    category="zalo",
                 )
         except Exception as e:
             logger.warning(f"[Webhook] Không thể gửi Web Push Zalo: {e}")

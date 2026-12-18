@@ -168,6 +168,25 @@ def send_web_push_sync(
     return {"sent": len(sent_ids), "failed": failed_count, "removed": len(removed_ids), "errors": errors}
 
 
+def filter_users_for_push_category(user_ids: list[int], category: str | None) -> list[int]:
+    """Lọc danh sách user_ids theo tùy chọn Web Push của từng nhân viên (mặc định bật)."""
+    from .models import PUSH_CATEGORY_DEFAULTS, WebPushPreference
+
+    if not user_ids or not category or category not in PUSH_CATEGORY_DEFAULTS:
+        return user_ids
+
+    disabled_user_ids: set[int] = set()
+    prefs = WebPushPreference.objects.filter(user_id__in=user_ids).only("user_id", "categories")
+    for pref in prefs:
+        cats = pref.categories if isinstance(pref.categories, dict) else {}
+        if category in cats and not bool(cats[category]):
+            disabled_user_ids.add(int(pref.user_id))
+
+    if not disabled_user_ids:
+        return user_ids
+    return [uid for uid in user_ids if uid not in disabled_user_ids]
+
+
 def send_web_push_to_users(
     user_ids,
     title: str,
@@ -175,6 +194,7 @@ def send_web_push_to_users(
     url: str = "/",
     tag: str | None = None,
     extra_data: dict | None = None,
+    category: str | None = None,
 ) -> None:
     """
     Gửi Web Push bất đồng bộ qua Celery (hoặc Thread fallback) để không làm chậm request chính.
@@ -182,6 +202,10 @@ def send_web_push_to_users(
     from .models import PushSubscription
 
     clean_ids = list({int(uid) for uid in (user_ids or []) if uid})
+    if not clean_ids:
+        return
+
+    clean_ids = filter_users_for_push_category(clean_ids, category)
     if not clean_ids:
         return
 

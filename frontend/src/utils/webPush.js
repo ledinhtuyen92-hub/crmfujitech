@@ -93,6 +93,7 @@ export async function getWebPushStatus() {
   let subscription = null
   let serverSubscribed = false
   let deviceCount = 0
+  let preferences = null
 
   if (supported) {
     try {
@@ -102,6 +103,7 @@ export async function getWebPushStatus() {
       })
       serverSubscribed = !!data?.subscribed
       deviceCount = data?.device_count || 0
+      preferences = data?.preferences || null
     } catch {
       // Bỏ qua nếu chưa đăng nhập hoặc lỗi mạng tạm thời
     }
@@ -117,7 +119,18 @@ export async function getWebPushStatus() {
     subscribed: !!subscription && serverSubscribed && permission === 'granted',
     deviceCount,
     endpoint: subscription?.endpoint || null,
+    preferences,
   }
+}
+
+export async function getWebPushPreferences() {
+  const { data } = await api.get('/notifications/push/preferences/')
+  return data?.preferences || {}
+}
+
+export async function updateWebPushPreferences(preferences) {
+  const { data } = await api.patch('/notifications/push/preferences/', { preferences })
+  return data?.preferences || preferences
 }
 
 /**

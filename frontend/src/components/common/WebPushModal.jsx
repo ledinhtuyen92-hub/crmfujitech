@@ -1,40 +1,129 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Divider, Modal, Space, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Divider, Modal, Space, Spin, Switch, Tag, Typography, message } from 'antd'
 import {
   BellOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
+  FacebookOutlined,
+  MessageOutlined,
   MobileOutlined,
+  NotificationOutlined,
   PlusSquareOutlined,
   SendOutlined,
   ShareAltOutlined,
+  ShoppingCartOutlined,
   StopOutlined,
+  TeamOutlined,
+  WechatOutlined,
 } from '@ant-design/icons'
 import {
+  getWebPushPreferences,
   getWebPushStatus,
   subscribeDeviceToPush,
   unsubscribeDeviceFromPush,
+  updateWebPushPreferences,
 } from '../../utils/webPush'
 import api from '../../utils/api'
 
 const { Text } = Typography
 
+const DEFAULT_PREFERENCES = {
+  orders: true,
+  crm: true,
+  announcements: true,
+  chat: true,
+  zalo: true,
+  facebook: true,
+}
+
+const PUSH_CATEGORY_ITEMS = [
+  {
+    key: 'orders',
+    label: 'Đơn hàng & Phê duyệt',
+    description: 'Đơn hàng mới cần duyệt, kết quả duyệt / từ chối đơn',
+    icon: <ShoppingCartOutlined style={{ color: '#2563eb' }} />,
+  },
+  {
+    key: 'crm',
+    label: 'Khách hàng CRM & Hệ thống',
+    description: 'Khách hàng mới được phân công, cảnh báo tồn kho & hệ thống',
+    icon: <TeamOutlined style={{ color: '#059669' }} />,
+  },
+  {
+    key: 'announcements',
+    label: 'Thông báo nội bộ công ty',
+    description: 'Bảng tin, thông báo chung từ Ban Giám Đốc / quản lý',
+    icon: <NotificationOutlined style={{ color: '#d97706' }} />,
+  },
+  {
+    key: 'chat',
+    label: 'Chat nội bộ',
+    description: 'Tin nhắn 1-1, Phòng ban và Nhóm chat nội bộ',
+    icon: <MessageOutlined style={{ color: '#0284c7' }} />,
+  },
+  {
+    key: 'zalo',
+    label: 'Tin nhắn khách hàng Zalo OA',
+    description: 'Khi có khách hàng nhắn tin mới qua Zalo OA',
+    icon: <WechatOutlined style={{ color: '#0068ff' }} />,
+  },
+  {
+    key: 'facebook',
+    label: 'Tin nhắn khách hàng Facebook',
+    description: 'Khi có khách hàng nhắn tin mới qua Facebook Fanpage',
+    icon: <FacebookOutlined style={{ color: '#1877f2' }} />,
+  },
+]
+
 export default function WebPushModal({ open, onClose, isMobile, onStatusChange }) {
   const [status, setStatus] = useState(null)
+  const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES)
+  const [prefsLoading, setPrefsLoading] = useState(false)
+  const [savingKey, setSavingKey] = useState(null)
   const [loading, setLoading] = useState(false)
   const [testing, setTesting] = useState(false)
 
   const refreshStatus = useCallback(async () => {
     const info = await getWebPushStatus()
     setStatus(info)
+    if (info?.preferences) {
+      setPreferences({ ...DEFAULT_PREFERENCES, ...info.preferences })
+    }
     if (onStatusChange) onStatusChange(info)
   }, [onStatusChange])
 
   useEffect(() => {
     if (open) {
       refreshStatus()
+      setPrefsLoading(true)
+      getWebPushPreferences()
+        .then((prefs) => {
+          if (prefs && typeof prefs === 'object') {
+            setPreferences({ ...DEFAULT_PREFERENCES, ...prefs })
+          }
+        })
+        .catch(() => {})
+        .finally(() => setPrefsLoading(false))
     }
   }, [open, refreshStatus])
+
+  const handleTogglePreference = async (key, checked) => {
+    const prev = preferences
+    const next = { ...preferences, [key]: checked }
+    setPreferences(next)
+    setSavingKey(key)
+    try {
+      const saved = await updateWebPushPreferences({ [key]: checked })
+      setPreferences({ ...DEFAULT_PREFERENCES, ...saved })
+      message.success(checked ? 'Đã bật thông báo cho mục này.' : 'Đã tắt thông báo ra màn hình cho mục này.')
+    } catch (err) {
+      setPreferences(prev)
+      const detail = err?.response?.data?.detail || 'Không thể lưu tùy chọn thông báo.'
+      message.error(detail)
+    } finally {
+      setSavingKey(null)
+    }
+  }
 
   const handleEnablePush = async () => {
     setLoading(true)
@@ -153,16 +242,52 @@ export default function WebPushModal({ open, onClose, isMobile, onStatusChange }
           />
         )}
 
-        <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6 }}>
-          <Text strong style={{ display: 'block', marginBottom: 4 }}>
-            Các thông báo sẽ đẩy trực tiếp ra màn hình thiết bị:
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <Text strong style={{ fontSize: 13 }}>
+              Tùy chọn loại thông báo đẩy ra màn hình
+            </Text>
+            {prefsLoading && <Spin size="small" />}
+          </div>
+          <div
+            style={{
+              border: '1px solid #e2e8f0',
+              borderRadius: 10,
+              overflow: 'hidden',
+              background: '#fff',
+            }}
+          >
+            {PUSH_CATEGORY_ITEMS.map((item, idx) => (
+              <div
+                key={item.key}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: '10px 12px',
+                  borderBottom: idx < PUSH_CATEGORY_ITEMS.length - 1 ? '1px solid #f1f5f9' : 'none',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1, minWidth: 0 }}>
+                  <span style={{ fontSize: 16, marginTop: 2, flexShrink: 0 }}>{item.icon}</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }}>{item.label}</div>
+                    <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.4 }}>{item.description}</div>
+                  </div>
+                </div>
+                <Switch
+                  size="small"
+                  checked={!!preferences[item.key]}
+                  loading={savingKey === item.key}
+                  onChange={(checked) => handleTogglePreference(item.key, checked)}
+                />
+              </div>
+            ))}
+          </div>
+          <Text type="secondary" style={{ fontSize: 11, display: 'block', marginTop: 6 }}>
+            Lưu ý: Khi tắt mục nào, thông báo trên chuông trong ứng dụng vẫn lưu bình thường, chỉ không đẩy ra màn hình thiết bị.
           </Text>
-          <ul style={{ paddingLeft: 18, margin: 0 }}>
-            <li>Đơn hàng mới cần duyệt, kết quả duyệt / từ chối đơn</li>
-            <li>Khách hàng mới được phân công &amp; Thông báo nội bộ công ty</li>
-            <li>Tin nhắn Chat nội bộ mới (1-1, Phòng ban, Nhóm)</li>
-            <li>Tin nhắn khách hàng mới từ Zalo OA &amp; Facebook Fanpage</li>
-          </ul>
         </div>
 
         <Divider style={{ margin: '4px 0' }} />

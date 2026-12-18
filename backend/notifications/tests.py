@@ -275,3 +275,61 @@ class WebPushIntegrationTests(TestCase):
             self.assertTrue(
                 ZaloMessage.objects.filter(social_lead=z_lead, zalo_msg_id="z_ai_1", sender_role="ai").exists()
             )
+
+    @patch("notifications.tasks.send_web_push_task.delay")
+    def test_push_preferences_api_and_category_filtering(self, mock_delay):
+        from notifications.webpush import send_web_push_to_users
+
+        PushSubscription.objects.create(
+            user=self.user_a,
+            company=self.company,
+            endpoint="https://push.test/pref-a",
+            p256dh="k",
+            auth="a",
+            is_active=True,
+        )
+        PushSubscription.objects.create(
+            user=self.user_b,
+            company=self.company,
+            endpoint="https://push.test/pref-b",
+            p256dh="k",
+            auth="a",
+            is_active=True,
+        )
+
+        # Default: all categories enabled
+        res = self.client.get("/api/notifications/push/preferences/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(res.data["preferences"]["zalo"])
+        self.assertTrue(res.data["preferences"]["orders"])
+
+        # Turn off zalo & facebook push for user_a, keep orders on
+        patch_res = self.client.patch(
+            "/api/notifications/push/preferences/",
+            {"preferences": {"zalo": False, "facebook": False}},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertFalse(patch_res.data["preferences"]["zalo"])
+        self.assertFalse(patch_res.data["preferences"]["facebook"])
+        self.assertTrue(patch_res.data["preferences"]["orders"])
+
+        # status endpoint also returns updated preferences
+        status_res = self.client.get("/api/notifications/push/status/")
+        self.assertEqual(status_res.status_code, status.HTTP_200_OK)
+        self.assertFalse(status_res.data["preferences"]["zalo"])
+
+        # Dispatching zalo push skips user_a, while user_b still receives it
+        send_web_push_to_users([self.user_a.id, self.user_b.id], title="Zalo", body="Hi", category="zalo")
+        self.assertEqual(mock_delay.call_count, 1)
+        self.assertEqual(mock_delay.call_args[0][0], [self.user_b.id])
+
+        # If only user_a is targeted for zalo, nothing is queued
+        mock_delay.reset_mock()
+        send_web_push_to_users([self.user_a.id], title="Zalo", body="Hi", category="zalo")
+        self.assertFalse(mock_delay.called)
+
+        # Orders push still delivers to user_a
+        send_web_push_to_users([self.user_a.id], title="Order", body="New", category="orders")
+        self.assertEqual(mock_delay.call_count, 1)
+        self.assertEqual(mock_delay.call_args[0][0], [self.user_a.id])

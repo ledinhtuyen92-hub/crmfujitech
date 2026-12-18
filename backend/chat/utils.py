@@ -47,6 +47,7 @@ def send_chat_message_web_push(conv, sender, msg_data: dict) -> None:
             body=body,
             url=f"/internal-chat?conv={conv.id}",
             tag=f"chat-msg-{msg_id}" if msg_id else f"chat-conv-{conv.id}",
+            category="chat",
         )
     except Exception as exc:
         logger.warning("Chat Web Push failed for conv %s: %s", getattr(conv, "id", None), exc)

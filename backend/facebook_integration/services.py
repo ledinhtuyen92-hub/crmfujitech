@@ -930,6 +930,7 @@ def process_fb_webhook_message(entry: dict):
                         body=(msg_text or "[Tin nhắn đính kèm]")[:180],
                         url=f"/facebook/inbox?lead={lead.id}",
                         tag=f"fb-lead-{lead.id}",
+                        category="facebook",
                     )
             except Exception as e:
                 logger.warning(f"[FB Webhook] Không thể gửi Web Push Facebook: {e}")
