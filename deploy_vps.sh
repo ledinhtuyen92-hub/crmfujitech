@@ -78,9 +78,11 @@ sed -i "s|^VITE_API_URL=.*|VITE_API_URL=$PROTOCOL://$DOMAIN|g" .env
 sed -i "s|^ALLOWED_HOSTS=.*|ALLOWED_HOSTS=$DOMAIN,localhost,127.0.0.1|g" .env
 sed -i "s|^DEBUG=.*|DEBUG=False|g" .env
 
-# Cap quyen cho Nginx doc thu muc root
-chmod 711 /root
-chmod -R 755 $(pwd)/frontend/dist
+# Cap quyen cho Nginx doc thu muc du an & chuan bi thu muc media (appuser uid=1000)
+chmod 711 /root 2>/dev/null || true
+mkdir -p backend/media/products backend/media/products/templates backend/media/uploads backend/media/company_signatures
+chown -R 1000:1000 backend/media
+chmod -R 775 backend/media
 
 # Tu dong nhan dien lenh docker compose phu hop voi moi doi Ubuntu
 if command -v docker-compose &> /dev/null; then
@@ -94,19 +96,33 @@ echo "=> Dang khoi chay Backend (Django, Redis, Postgres, Celery)..."
 mkdir -p backend/postgres_data
 $DOCKER_CMD up -d --build
 
-# Cho Database san sang va nap du lieu
-echo "=> Dang doi Database khoi dong (10s)..."
-sleep 10
-echo "=> Cap nhat Database & Nap du lieu mac dinh..."
-docker exec -i crm_web python manage.py migrate
+# Cho Container crm_web & Database san sang
+echo "=> Dang cho container crm_web khoi dong..."
+RETRIES=30
+until docker exec crm_web echo "ready" > /dev/null 2>&1; do
+    RETRIES=$((RETRIES - 1))
+    if [ "$RETRIES" -le 0 ]; then
+        echo "❌ Loi: container crm_web khong khoi dong duoc sau 60 giay!"
+        docker logs crm_web --tail 30
+        exit 1
+    fi
+    sleep 2
+done
+echo "✅ Container crm_web da san sang!"
+
+echo "=> Cap nhat Database, Nap du lieu dong bo & Phan quyen..."
+docker exec -i crm_web python manage.py migrate --no-input
 docker exec -i crm_web python load_sync_data.py
+docker exec -i crm_web python manage.py seed_permissions
+docker exec crm_web python -c "import pywebpush; print('✅ Web Push (pywebpush) san sang!')"
 
 # 6. Build Frontend
-echo "=> Dang bien dich giao dien Frontend (ReactJS)..."
+echo "=> Dang bien dich giao dien Frontend (ReactJS + PWA)..."
 cd frontend
 npm install
 npm run build
 cd ..
+chmod -R 755 $(pwd)/frontend/dist
 
 # 7. Cau hinh Nginx
 echo "=> Dang cau hinh Nginx Web Server..."
@@ -170,6 +186,11 @@ if [[ "$DOMAIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 else
     echo "=> Dang cai dat chung chi bao mat SSL (HTTPS) cho ten mien $DOMAIN..."
     certbot --nginx -d $DOMAIN --non-interactive --agree-tos -m admin@$DOMAIN
+fi
+
+# Dam bao location /ws/ co mat tren ca block port 80 va block SSL 443
+if [ -f scripts/patch_vps_nginx.py ]; then
+    python3 scripts/patch_vps_nginx.py || true
 fi
 
 echo "=========================================================="
