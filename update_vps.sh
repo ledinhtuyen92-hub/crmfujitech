@@ -124,6 +124,16 @@ until docker exec crm_web echo "ready" > /dev/null 2>&1; do
 done
 echo "✅ Container crm_web da san sang!"
 
+# Kiem tra nhanh thu vien Web Push (pywebpush) trong container web & celery
+if ! docker exec crm_web python -c "import pywebpush" >/dev/null 2>&1; then
+    echo "📦 Phat hien container crm_web thieu pywebpush! Dang cai dat nhanh..."
+    docker exec -u 0 -i crm_web pip install --no-cache-dir "pywebpush>=2.0.0" || true
+fi
+if ! docker exec crm_celery python -c "import pywebpush" >/dev/null 2>&1; then
+    echo "📦 Phat hien container crm_celery thieu pywebpush! Dang cai dat nhanh..."
+    docker exec -u 0 -i crm_celery pip install --no-cache-dir "pywebpush>=2.0.0" || true
+fi
+
 # 3. Chay migrate neu co thay doi DB schema
 echo ""
 echo "🗄  [2/5] Kiem tra va cap nhat cau truc Database..."

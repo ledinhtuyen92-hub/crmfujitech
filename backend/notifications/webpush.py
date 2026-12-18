@@ -58,7 +58,12 @@ def send_web_push_sync(
         from pywebpush import WebPushException, webpush
     except ImportError:
         logger.warning("pywebpush chưa được cài đặt — bỏ qua gửi Web Push.")
-        return {"sent": 0, "failed": len(subs), "removed": 0}
+        return {
+            "sent": 0,
+            "failed": len(subs),
+            "removed": 0,
+            "errors": ["Server chưa cài thư viện pywebpush trong container."],
+        }
 
     _, priv_key, claims_email = get_vapid_credentials()
     vapid_obj = _build_vapid_instance(priv_key)
@@ -80,6 +85,7 @@ def send_web_push_sync(
     sent_ids = []
     removed_ids = []
     failed_count = 0
+    errors = []
 
     for sub in subs:
         subscription_info = {
@@ -101,14 +107,18 @@ def send_web_push_sync(
             sent_ids.append(sub.id)
         except WebPushException as exc:
             status_code = getattr(exc.response, "status_code", None) if exc.response is not None else None
+            resp_body = getattr(exc.response, "text", "") if exc.response is not None else ""
             if status_code in (404, 410):
                 removed_ids.append(sub.id)
                 logger.info("PushSubscription %s hết hạn (%s) — xóa khỏi DB.", sub.id, status_code)
             else:
                 failed_count += 1
+                err_detail = f"HTTP {status_code}: {resp_body or exc}"
+                errors.append(err_detail[:220])
                 logger.warning("Web Push tới subscription %s lỗi (%s): %s", sub.id, status_code, exc)
         except Exception as exc:
             failed_count += 1
+            errors.append(str(exc)[:220])
             logger.warning("Web Push tới subscription %s lỗi không xác định: %s", sub.id, exc)
 
     if sent_ids:
@@ -116,7 +126,7 @@ def send_web_push_sync(
     if removed_ids:
         PushSubscription.objects.filter(id__in=removed_ids).delete()
 
-    return {"sent": len(sent_ids), "failed": failed_count, "removed": len(removed_ids)}
+    return {"sent": len(sent_ids), "failed": failed_count, "removed": len(removed_ids), "errors": errors}
 
 
 def send_web_push_to_users(

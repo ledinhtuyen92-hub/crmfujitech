@@ -645,9 +645,11 @@ def push_test(request):
             tag="crm-push-test",
         )
         if result.get("sent", 0) == 0:
+            err_list = result.get("errors") or []
+            reason = err_list[0] if err_list else "Thiết bị chưa đăng ký hoặc token push đã hết hạn (hãy bấm Tắt rồi Bật lại thông báo)."
             return Response(
                 {
-                    "detail": "Không gửi được thông báo tới thiết bị (có thể server chưa cài pywebpush hoặc thiết bị chưa đăng ký hợp lệ).",
+                    "detail": f"Không gửi được thông báo thử: {reason}",
                     "result": result,
                 },
                 status=status.HTTP_400_BAD_REQUEST,
