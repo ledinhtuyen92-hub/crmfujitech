@@ -70,13 +70,13 @@ export default function LiveDashboard() {
   }
 
   return (
-    <div style={{ padding: 24, width: '100%', boxSizing: 'border-box' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div style={{ width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div>
           <Title level={3} style={{ margin: 0, color: '#1f1f1f' }}>Live Workspace</Title>
           <Text type="secondary">Tổng quan trạng thái phát sóng toàn hệ thống</Text>
         </div>
-        <Space>
+        <Space wrap>
           <Button icon={<SettingOutlined />} onClick={() => navigate('/live/platforms')}>Cấu hình</Button>
           <Button 
             type="primary" 

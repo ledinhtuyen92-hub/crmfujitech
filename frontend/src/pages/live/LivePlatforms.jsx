@@ -97,8 +97,8 @@ export default function LivePlatforms() {
   ]
 
   return (
-    <div style={{ padding: 24, width: '100%', boxSizing: 'border-box' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div style={{ width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div>
           <Title level={3} style={{ margin: 0 }}>Kết nối Nền tảng (Platform Connections)</Title>
           <Text type="secondary">Quản lý kết nối và phương thức phát livestream trên các nền tảng được hỗ trợ.</Text>

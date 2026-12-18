@@ -425,7 +425,7 @@ export default function LiveStudioBeta() {
   }
 
   return (
-    <div style={{ padding: 24, width: '100%', boxSizing: 'border-box' }}>
+    <div style={{ width: '100%', boxSizing: 'border-box' }}>
 
       {/* ── Page Header ───────────────────────────────────────────────────── */}
       <div style={{ 

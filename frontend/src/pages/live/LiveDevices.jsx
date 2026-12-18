@@ -52,13 +52,13 @@ export default function LiveDevices() {
   }
 
   return (
-    <div style={{ padding: 24, width: '100%', boxSizing: 'border-box' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div style={{ width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div>
           <Title level={3} style={{ margin: 0 }}>Máy chủ Phát sóng (Live Devices)</Title>
           <Text type="secondary">Quản lý và giám sát các trạm máy chủ đang chạy Windows Live Studio</Text>
         </div>
-        <Space>
+        <Space wrap>
           <Button icon={<SyncOutlined />} onClick={fetchDevices}>Làm mới</Button>
           <Button type="primary" icon={<PlusOutlined />} style={{ backgroundColor: '#1649c9' }} onClick={() => message.info('Tính năng Thêm Máy chủ mới đang được phát triển.')}>
             Thêm Máy chủ

@@ -330,7 +330,7 @@ export default function LiveConsolePage() {
   };
 
   return (
-    <div style={{ padding: 24 }}>
+    <div style={{ width: '100%', minWidth: 0 }}>
       <Title level={3}>Live Test Console</Title>
       
       <CreateSessionModal 

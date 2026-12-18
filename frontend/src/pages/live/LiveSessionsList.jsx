@@ -192,13 +192,13 @@ export default function LiveSessionsList() {
   }
 
   return (
-    <div style={{ padding: 24, width: '100%', boxSizing: 'border-box' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div style={{ width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div>
           <Title level={3} style={{ margin: 0 }}>Quản lý Phiên Livestream</Title>
           <Text type="secondary">Thiết lập kịch bản, sản phẩm và điều khiển luồng phát</Text>
         </div>
-        <Space>
+        <Space wrap>
           <Button icon={<SyncOutlined />} onClick={fetchSessions}>Làm mới</Button>
           <Button type="primary" style={{ backgroundColor: '#1649c9' }} icon={<PlusOutlined />} onClick={() => {
             setEditSession(null)

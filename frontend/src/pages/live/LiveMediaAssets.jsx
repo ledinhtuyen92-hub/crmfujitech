@@ -339,7 +339,7 @@ export default function LiveMediaAssets() {
   ]
 
   return (
-    <div style={{ padding: 24, width: '100%', boxSizing: 'border-box' }}>
+    <div style={{ width: '100%', boxSizing: 'border-box' }}>
       {/* Hidden native input for 100% reliable 1-click file dialog */}
       <input
         type="file"
@@ -353,7 +353,7 @@ export default function LiveMediaAssets() {
         }}
       />
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         <div>
           <Title level={3} style={{ margin: 0 }}>Kho Tài Nguyên Live</Title>
           <Text type="secondary">Quản lý phông xanh, ảnh nền, logo và âm thanh cho luồng Livestream</Text>
