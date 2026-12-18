@@ -32,37 +32,141 @@ def _build_vapid_instance(private_key_raw: str):
     return Vapid.from_string(private_key_raw)
 
 
-def get_user_app_badge_count(user_id: int) -> int:
-    """
-    Tính tổng số thông báo chưa đọc (Hệ thống CRM + Chat nội bộ) của user
-    để hiển thị badge số đỏ trên icon ứng dụng (iOS PWA / Desktop).
-    """
-    total = 0
-    try:
-        from .models import Notification
-        total += Notification.objects.filter(recipient_id=user_id, is_read=False).count()
-    except Exception:
-        pass
+def _count_omnichannel_unread(model_cls, user, perm_codes: set[str], view_all_perm: str, view_unassigned_perm: str, view_perm: str, exclude_archived: bool = False) -> int:
+    """Đếm tổng số tin nhắn chưa đọc trên Zalo / Facebook theo đúng phạm vi quyền của user."""
+    from django.db.models import Case, IntegerField, Q, Sum, Value, When
 
-    try:
-        from django.db.models import F
-        from chat.models import ChatMessage
+    if not user.company_id:
+        return 0
 
-        total += (
-            ChatMessage.objects.filter(
-                conversation__participants__user_id=user_id,
-                conversation__participants__is_hidden=False,
-                conversation__is_active=True,
-                is_deleted=False,
-                id__gt=F("conversation__participants__last_read_message_id"),
+    is_admin = bool(user.is_superuser or user.is_company_admin)
+    if not is_admin and not ({view_all_perm, view_unassigned_perm, view_perm} & perm_codes):
+        return 0
+
+    qs = model_cls.objects.filter(company_id=user.company_id, has_unread_message=True)
+    if exclude_archived:
+        qs = qs.filter(is_archived=False)
+
+    if not is_admin and view_all_perm not in perm_codes:
+        if view_unassigned_perm in perm_codes:
+            qs = qs.filter(Q(assigned_to__isnull=True) | Q(assigned_to_id=user.id))
+        else:
+            qs = qs.filter(assigned_to_id=user.id)
+
+    agg = qs.aggregate(
+        total=Sum(
+            Case(
+                When(unread_count__gt=0, then="unread_count"),
+                default=Value(1),
+                output_field=IntegerField(),
             )
-            .exclude(sender_id=user_id)
-            .count()
         )
+    )
+    return int(agg.get("total") or 0)
+
+
+def get_user_app_badge_count(user_id: int, min_badge: int = 1) -> int:
+    """
+    Tính tổng số thông báo chưa đọc (Hệ thống CRM + Chat nội bộ + Zalo OA + Facebook Fanpage)
+    theo quyền và tùy chọn đẩy của user để hiển thị badge số đỏ trên icon ứng dụng.
+    """
+    from django.db.models import F, Q
+    from users.models import User
+    from .models import Notification, WebPushPreference
+
+    user = User.objects.select_related("role").filter(id=user_id, is_active=True).first()
+    if not user:
+        return max(min_badge, 0)
+
+    prefs = WebPushPreference.get_normalized_for_user(user)
+    perm_codes: set[str] = set()
+    if not (user.is_superuser or user.is_company_admin) and user.role_id:
+        perm_codes = set(user.role.permissions.values_list("code", flat=True))
+
+    total = 0
+
+    # 1. Thông báo CRM (Đơn hàng, Khách hàng CRM, Thông báo nội bộ...)
+    try:
+        allowed_types = []
+        if prefs.get("orders", True):
+            allowed_types.extend([
+                Notification.TYPE_ORDER_NEW,
+                Notification.TYPE_ORDER_APPROVED,
+                Notification.TYPE_ORDER_REJECTED,
+            ])
+        if prefs.get("crm", True):
+            allowed_types.extend([
+                Notification.TYPE_CRM_ASSIGNED,
+                Notification.TYPE_INVENTORY_LOW,
+            ])
+        if prefs.get("crm", True) or prefs.get("announcements", True):
+            allowed_types.append(Notification.TYPE_SYSTEM_UPDATE)
+
+        if allowed_types:
+            total += Notification.objects.filter(
+                recipient_id=user_id,
+                is_read=False,
+                type__in=allowed_types,
+            ).count()
     except Exception:
         pass
 
-    return max(1, total)
+    # 2. Chat nội bộ chưa đọc
+    if prefs.get("chat", True):
+        try:
+            from chat.models import ChatMessage
+
+            total += (
+                ChatMessage.objects.filter(
+                    conversation__participants__user_id=user_id,
+                    conversation__participants__is_hidden=False,
+                    conversation__is_active=True,
+                    is_deleted=False,
+                )
+                .filter(
+                    Q(conversation__participants__last_read_message_id__isnull=True)
+                    | Q(id__gt=F("conversation__participants__last_read_message_id"))
+                )
+                .exclude(sender_id=user_id)
+                .count()
+            )
+        except Exception:
+            pass
+
+    # 3. Tin nhắn Zalo OA chưa đọc
+    if prefs.get("zalo", True):
+        try:
+            from zalo_integration.models import SocialLead
+
+            total += _count_omnichannel_unread(
+                SocialLead,
+                user,
+                perm_codes,
+                view_all_perm="zalo.view_all_inbox",
+                view_unassigned_perm="zalo.view_unassigned_inbox",
+                view_perm="zalo.view",
+            )
+        except Exception:
+            pass
+
+    # 4. Tin nhắn Facebook Fanpage chưa đọc
+    if prefs.get("facebook", True):
+        try:
+            from facebook_integration.models import FacebookLead
+
+            total += _count_omnichannel_unread(
+                FacebookLead,
+                user,
+                perm_codes,
+                view_all_perm="facebook.view_all_inbox",
+                view_unassigned_perm="facebook.view_unassigned_inbox",
+                view_perm="facebook.view_inbox",
+                exclude_archived=True,
+            )
+        except Exception:
+            pass
+
+    return max(min_badge, total)
 
 
 def send_web_push_sync(

@@ -209,8 +209,11 @@ def unread_count(request):
                     
         pending_delivery_count = qs_del.count()
 
+    from .webpush import get_user_app_badge_count
+
     return Response({
         "unread_count": count,
+        "app_badge_count": get_user_app_badge_count(request.user.id, min_badge=0),
         "pending_inventory_count": pending_inventory_count,
         "pending_approval_count": pending_approval_count,
         "pending_sales_count": pending_sales_count,

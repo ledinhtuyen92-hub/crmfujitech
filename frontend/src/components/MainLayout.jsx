@@ -86,6 +86,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
 
   // ── Thông báo ──────────────────────────────────────────────────
   const [unreadCount, setUnreadCount] = useState(0)
+  const [appBadgeCount, setAppBadgeCount] = useState(null)
   const [pendingInventoryCount, setPendingInventoryCount] = useState(0)
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0)
   const [pendingSalesCount, setPendingSalesCount] = useState(0)
@@ -106,8 +107,9 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
 
   React.useEffect(() => {
     if (!user) return
-    syncAppBadge((unreadCount || 0) + (totalUnreadCount || 0))
-  }, [user, unreadCount, totalUnreadCount])
+    const nextBadge = typeof appBadgeCount === 'number' ? appBadgeCount : (unreadCount || 0) + (totalUnreadCount || 0)
+    syncAppBadge(nextBadge)
+  }, [user, appBadgeCount, unreadCount, totalUnreadCount])
 
   React.useEffect(() => {
     if (!user) return
@@ -115,6 +117,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
     const fetchCounts = () => {
       api.get('/notifications/unread-count/').then(res => {
         setUnreadCount(res.data.unread_count || 0)
+        setAppBadgeCount(typeof res.data.app_badge_count === 'number' ? res.data.app_badge_count : null)
         setPendingInventoryCount(res.data.pending_inventory_count || 0)
         setPendingApprovalCount(res.data.pending_approval_count || 0)
         setPendingSalesCount(res.data.pending_sales_count || 0)

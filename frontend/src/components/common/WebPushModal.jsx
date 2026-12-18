@@ -115,6 +115,7 @@ export default function WebPushModal({ open, onClose, isMobile, onStatusChange }
     try {
       const saved = await updateWebPushPreferences({ [key]: checked })
       setPreferences({ ...DEFAULT_PREFERENCES, ...saved })
+      window.dispatchEvent(new Event('refresh-notifications'))
       message.success(checked ? 'Đã bật thông báo cho mục này.' : 'Đã tắt thông báo ra màn hình cho mục này.')
     } catch (err) {
       setPreferences(prev)

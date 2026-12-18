@@ -333,3 +333,42 @@ class WebPushIntegrationTests(TestCase):
         send_web_push_to_users([self.user_a.id], title="Order", body="New", category="orders")
         self.assertEqual(mock_delay.call_count, 1)
         self.assertEqual(mock_delay.call_args[0][0], [self.user_a.id])
+
+    def test_app_badge_counts_zalo_and_fb_unread_messages(self):
+        from facebook_integration.models import FacebookLead, FacebookPageConfig
+        from notifications.models import WebPushPreference
+        from notifications.webpush import get_user_app_badge_count
+        from zalo_integration.models import SocialLead, ZaloOaConfig
+
+        perm_fb_view, _ = Permission.objects.get_or_create(
+            code="facebook.view_inbox",
+            defaults={"name": "Xem Facebook Inbox", "module": "facebook"},
+        )
+        self.role_zalo.permissions.add(perm_fb_view)
+
+        oa = ZaloOaConfig.objects.create(company=self.company, oa_name="OA", oa_id="oa_badge_1", is_active=True)
+        SocialLead.objects.create(
+            company=self.company, oa_config=oa, social_id="z1", display_name="Z1",
+            has_unread_message=True, unread_count=2,
+        )
+        SocialLead.objects.create(
+            company=self.company, oa_config=oa, social_id="z2", display_name="Z2",
+            has_unread_message=True, unread_count=3,
+        )
+        page = FacebookPageConfig.objects.create(company=self.company, page_name="Page", page_id="fb_badge_1", is_active=True)
+        FacebookLead.objects.create(
+            company=self.company, page_config=page, fb_user_id="f1", fb_user_name="F1",
+            has_unread_message=True, unread_count=4, assigned_to=self.user_a,
+        )
+
+        # user_a has zalo.view_unassigned_inbox -> sees 5 Zalo unread + 4 assigned FB unread = 9
+        self.assertEqual(get_user_app_badge_count(self.user_a.id, min_badge=0), 9)
+
+        # If user_a disables facebook push preference, badge drops to 5 (Zalo only)
+        WebPushPreference.objects.create(user=self.user_a, categories={"facebook": False})
+        self.assertEqual(get_user_app_badge_count(self.user_a.id, min_badge=0), 5)
+
+        # unread-count API also exposes app_badge_count
+        res = self.client.get("/api/notifications/unread-count/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["app_badge_count"], 5)
