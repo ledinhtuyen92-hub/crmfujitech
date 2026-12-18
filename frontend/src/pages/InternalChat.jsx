@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Avatar,
   Badge,
@@ -63,6 +64,7 @@ const { TextArea } = Input
 export default function InternalChat() {
   const { user, isCompanyAdmin, isSuperAdmin, hasPermission } = useAuth()
   const { isMobile } = useResponsive()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const {
     conversations,
@@ -246,13 +248,29 @@ export default function InternalChat() {
   const currentMessages = (activeConversation && messagesByConv[activeConversation.id]) || []
   const currentTyping = (activeConversation && typingUsers[activeConversation.id]) || []
 
+  // Mở đúng cuộc trò chuyện khi bấm từ thông báo Web Push (?conv=ID)
+  useEffect(() => {
+    const convParam = searchParams.get('conv')
+    if (convParam && conversations.length > 0) {
+      const targetId = parseInt(convParam, 10)
+      const found = conversations.find((c) => c.id === targetId)
+      if (found) {
+        initialMobileSetRef.current = true
+        setActiveConversation(found)
+        fetchMessages(found.id)
+        markAsRead(found.id)
+        setSearchParams({}, { replace: true })
+      }
+    }
+  }, [searchParams, setSearchParams, conversations, setActiveConversation, fetchMessages, markAsRead])
+
   // Trên Mobile: Mặc định hiển thị danh sách hội thoại khi mới mở trang lần đầu
   useEffect(() => {
-    if (isMobile && !initialMobileSetRef.current) {
+    if (isMobile && !initialMobileSetRef.current && !searchParams.get('conv')) {
       initialMobileSetRef.current = true
       setActiveConversation(null)
     }
-  }, [isMobile, setActiveConversation])
+  }, [isMobile, setActiveConversation, searchParams])
 
   // Tự động chọn cuộc trò chuyện đầu tiên nếu chưa chọn hội thoại nào (chỉ áp dụng trên Desktop)
   useEffect(() => {

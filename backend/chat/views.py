@@ -531,6 +531,9 @@ class ConversationViewSet(viewsets.ModelViewSet):
 
         msg_data = ChatMessageSerializer(msg).data
 
+        from .utils import send_chat_message_web_push
+        send_chat_message_web_push(conv, user, msg_data)
+
         # Phát sóng thời gian thực qua Django Channels
         try:
             channel_layer = get_channel_layer()

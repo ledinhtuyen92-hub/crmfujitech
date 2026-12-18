@@ -79,6 +79,10 @@ def save_message_to_db(user, conversation_id, content, message_type="text", cont
 
     # Serialize message
     data = ChatMessageSerializer(msg).data
+
+    from .utils import send_chat_message_web_push
+    send_chat_message_web_push(conv, user, data)
+
     return msg, data
 
 

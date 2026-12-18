@@ -127,10 +127,11 @@ export function ChatProvider({ children }) {
     } catch (_) {}
   }, [getAudioContext])
 
-  // Xin quyền thông báo màn hình (Desktop Notification) của hệ điều hành
+  // Xin quyền thông báo màn hình (chỉ tự động trên Desktop; trên iOS/Mobile yêu cầu thao tác bấm nút trực tiếp)
   const requestDesktopNotificationPermission = useCallback(() => {
     try {
-      if (typeof window !== 'undefined' && 'Notification' in window) {
+      const isMobileUa = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')
+      if (!isMobileUa && typeof window !== 'undefined' && 'Notification' in window) {
         if (Notification.permission === 'default') {
           Notification.requestPermission().catch(() => {})
         }
@@ -158,8 +159,8 @@ export function ChatProvider({ children }) {
         if ('Notification' in window && Notification.permission === 'granted') {
           const notif = new Notification(`Tin nhắn từ ${senderName}`, {
             body: contentText,
-            icon: newMsg.sender?.avatar || '/favicon.png',
-            tag: `chat_${conversationId}`,
+            icon: newMsg.sender?.avatar || '/pwa-192x192.png',
+            tag: newMsg.id ? `chat-msg-${newMsg.id}` : `chat-conv-${conversationId}`,
           })
           notif.onclick = () => {
             window.focus()

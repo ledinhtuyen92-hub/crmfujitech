@@ -59,11 +59,14 @@ import {
   FacebookOutlined,
   CloudUploadOutlined,
   RocketOutlined,
+  MobileOutlined,
 } from '@ant-design/icons'
 import { useAuth } from '../contexts/AuthContext'
 import { useChat } from '../contexts/ChatContext'
 import FloatingChatWidget from './chat/FloatingChatWidget'
 import ErrorBoundary from './common/ErrorBoundary'
+import WebPushModal from './common/WebPushModal'
+import { getWebPushStatus, registerServiceWorker } from '../utils/webPush'
 
 const { Header, Sider, Content } = Layout
 const { Text, Title } = Typography
@@ -92,6 +95,14 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
   const [unreadAnnouncementsCount, setUnreadAnnouncementsCount] = useState(0)
   const [notifications, setNotifications] = useState([])
   const [notifVisible, setNotifVisible] = useState(false)
+  const [pushModalOpen, setPushModalOpen] = useState(false)
+  const [pushStatus, setPushStatus] = useState(null)
+
+  React.useEffect(() => {
+    if (!user) return
+    registerServiceWorker().catch(() => {})
+    getWebPushStatus().then((st) => setPushStatus(st)).catch(() => {})
+  }, [user])
 
   React.useEffect(() => {
     if (!user) return
@@ -390,6 +401,11 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
       icon: <KeyOutlined />,
       label: 'Đổi mật khẩu',
     },
+    {
+      key: 'push-notifications',
+      icon: <MobileOutlined />,
+      label: 'Thông báo đẩy (Mobile/PWA)',
+    },
     { type: 'divider' },
     {
       key: 'logout',
@@ -404,6 +420,9 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
     if (key === 'change-password') {
       setPasswordModalOpen(true)
       passwordForm.resetFields()
+    }
+    if (key === 'push-notifications') {
+      setPushModalOpen(true)
     }
   }
 
@@ -780,13 +799,40 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             <Popover
               content={
                 <div style={{ width: isMobile ? '85vw' : 320, maxWidth: 350, maxHeight: '70vh', overflowY: 'auto', overflowX: 'hidden' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                     <Text strong>Thông báo</Text>
                     {notifications.length > 0 && (
                       <Button type="link" size="small" onClick={handleMarkAllRead} style={{ padding: 0 }}>
                         Đánh dấu tất cả đã đọc
                       </Button>
                     )}
+                  </div>
+                  <div
+                    onClick={() => {
+                      setNotifVisible(false)
+                      setPushModalOpen(true)
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '8px 10px',
+                      marginBottom: 10,
+                      borderRadius: 8,
+                      background: pushStatus?.subscribed ? '#f0fdf4' : '#eff6ff',
+                      border: pushStatus?.subscribed ? '1px solid #bbf7d0' : '1px solid #bfdbfe',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Space size={8}>
+                      <MobileOutlined style={{ color: pushStatus?.subscribed ? '#16a34a' : '#2563eb' }} />
+                      <Text style={{ fontSize: 12, fontWeight: 600, color: pushStatus?.subscribed ? '#15803d' : '#1d4ed8' }}>
+                        {pushStatus?.subscribed
+                          ? 'Đã bật thông báo đẩy màn hình'
+                          : 'Bật thông báo ra màn hình điện thoại'}
+                      </Text>
+                    </Space>
+                    <RightOutlined style={{ fontSize: 11, color: '#64748b' }} />
                   </div>
                   {notifications.length === 0 ? (
                     <Text type="secondary" style={{ display: 'block', textAlign: 'center', padding: '20px 0' }}>
@@ -978,6 +1024,14 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           </div>
         </Form>
       </Modal>
+
+      {/* Modal Cài đặt Thông báo Đẩy (Web Push / PWA) */}
+      <WebPushModal
+        open={pushModalOpen}
+        onClose={() => setPushModalOpen(false)}
+        isMobile={isMobile}
+        onStatusChange={setPushStatus}
+      />
     </Layout>
   )
 }

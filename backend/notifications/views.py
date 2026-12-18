@@ -403,7 +403,22 @@ class InternalAnnouncementViewSet(viewsets.ModelViewSet):
                 )
             )
         if notifications_to_create:
-            Notification.objects.bulk_create(notifications_to_create)
+            created_notifs = Notification.objects.bulk_create(notifications_to_create)
+            from .utils import _broadcast_notification
+            from .webpush import send_web_push_to_users
+
+            for notif in created_notifs:
+                _broadcast_notification(notif)
+
+            recipient_ids = [u.id for u in target_users]
+            short_body = announcement.content[:120] + ("..." if len(announcement.content) > 120 else "")
+            send_web_push_to_users(
+                recipient_ids,
+                title=f"Thông báo nội bộ: {announcement.title}",
+                body=short_body,
+                url="/announcements",
+                tag=f"announcement-{announcement.id}",
+            )
 
     def perform_update(self, serializer):
         priority = self.request.data.get("priority", "normal")
@@ -484,3 +499,122 @@ class InternalAnnouncementViewSet(viewsets.ModelViewSet):
             user=request.user
         )
         return Response({"status": "ok"})
+
+
+# ── Web Push API Endpoints (PWA / iOS Lock Screen Notifications) ─────────────
+
+@api_view(["GET"])
+@permission_classes([permissions.IsAuthenticated])
+def push_vapid_public_key(request):
+    """GET /api/notifications/push/vapid-public-key/"""
+    from .webpush import get_vapid_credentials
+
+    pub_key, _, _ = get_vapid_credentials()
+    return Response({"public_key": pub_key})
+
+
+@api_view(["GET"])
+@permission_classes([permissions.IsAuthenticated])
+def push_status(request):
+    """GET /api/notifications/push/status/?endpoint=..."""
+    from .models import PushSubscription
+
+    endpoint = request.query_params.get("endpoint", "").strip()
+    qs = PushSubscription.objects.filter(user=request.user, is_active=True)
+    device_count = qs.count()
+    subscribed = qs.filter(endpoint=endpoint).exists() if endpoint else device_count > 0
+    return Response({
+        "subscribed": subscribed,
+        "device_count": device_count,
+    })
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def push_subscribe(request):
+    """POST /api/notifications/push/subscribe/"""
+    from .models import PushSubscription
+
+    endpoint = (request.data.get("endpoint") or "").strip()
+    keys = request.data.get("keys") or {}
+    p256dh = (keys.get("p256dh") or "").strip()
+    auth = (keys.get("auth") or "").strip()
+    device_label = (request.data.get("device_label") or "")[:120].strip()
+    user_agent = (request.META.get("HTTP_USER_AGENT") or "")[:500]
+
+    if not endpoint or not p256dh or not auth:
+        return Response(
+            {"detail": "Thiếu thông tin đăng ký Push (endpoint, p256dh, auth)."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    sub, _ = PushSubscription.objects.update_or_create(
+        endpoint=endpoint,
+        defaults={
+            "user": request.user,
+            "company": request.user.company,
+            "p256dh": p256dh,
+            "auth": auth,
+            "user_agent": user_agent,
+            "device_label": device_label or "Trình duyệt / PWA",
+            "is_active": True,
+        },
+    )
+    return Response(
+        {
+            "detail": "Đã bật thông báo đẩy cho thiết bị này.",
+            "id": sub.id,
+            "device_count": PushSubscription.objects.filter(user=request.user, is_active=True).count(),
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def push_unsubscribe(request):
+    """POST /api/notifications/push/unsubscribe/"""
+    from .models import PushSubscription
+
+    endpoint = (request.data.get("endpoint") or "").strip()
+    unsubscribe_all = bool(request.data.get("all"))
+
+    qs = PushSubscription.objects.filter(user=request.user)
+    if unsubscribe_all:
+        deleted_count, _ = qs.delete()
+    elif endpoint:
+        deleted_count, _ = qs.filter(endpoint=endpoint).delete()
+    else:
+        deleted_count = 0
+
+    return Response(
+        {
+            "detail": "Đã tắt thông báo đẩy trên thiết bị.",
+            "deleted": deleted_count,
+            "device_count": PushSubscription.objects.filter(user=request.user, is_active=True).count(),
+        }
+    )
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def push_test(request):
+    """POST /api/notifications/push/test/ — Gửi thử thông báo đẩy tới thiết bị của user."""
+    from .webpush import send_web_push_sync
+
+    result = send_web_push_sync(
+        user_ids=[request.user.id],
+        title="Fujitech Hub CRM — Thử thông báo",
+        body="Thông báo đẩy đang hoạt động bình thường trên thiết bị này!",
+        url="/dashboard",
+        tag="crm-push-test",
+    )
+    if result.get("sent", 0) == 0:
+        return Response(
+            {
+                "detail": "Không gửi được thông báo tới thiết bị. Vui lòng bật lại thông báo trên thiết bị này.",
+                "result": result,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return Response({"detail": f"Đã gửi thông báo thử tới {result['sent']} thiết bị.", "result": result})

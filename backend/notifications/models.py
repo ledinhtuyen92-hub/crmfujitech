@@ -199,3 +199,88 @@ class AnnouncementRead(models.Model):
 
     def __str__(self):
         return f"{self.user.full_name} read {self.announcement.title}"
+
+
+class WebPushConfig(models.Model):
+    """Cấu hình khóa VAPID dùng cho Web Push API (Singleton pk=1)."""
+
+    public_key = models.TextField(verbose_name="VAPID Public Key")
+    private_key = models.TextField(verbose_name="VAPID Private Key (PEM)")
+    claims_email = models.CharField(
+        max_length=255,
+        default="mailto:contact@fujitechgroup.com",
+        verbose_name="VAPID Claims Subject",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Cấu hình Web Push (VAPID)"
+        verbose_name_plural = "Cấu hình Web Push (VAPID)"
+
+    @classmethod
+    def get_or_generate(cls):
+        obj = cls.objects.filter(pk=1).first()
+        if obj and obj.public_key and obj.private_key:
+            return obj
+
+        import base64
+        from cryptography.hazmat.primitives import serialization
+        from py_vapid import Vapid
+
+        vapid = Vapid()
+        vapid.generate_keys()
+        raw_pub = vapid.public_key.public_bytes(
+            serialization.Encoding.X962,
+            serialization.PublicFormat.UncompressedPoint,
+        )
+        pub_b64 = base64.urlsafe_b64encode(raw_pub).rstrip(b"=").decode("utf-8")
+        priv_pem = vapid.private_pem().decode("utf-8")
+
+        obj, _ = cls.objects.update_or_create(
+            pk=1,
+            defaults={
+                "public_key": pub_b64,
+                "private_key": priv_pem,
+                "claims_email": "mailto:contact@fujitechgroup.com",
+            },
+        )
+        return obj
+
+
+class PushSubscription(models.Model):
+    """Lưu thông tin đăng ký Web Push (iOS PWA, Android, Desktop) của từng nhân viên."""
+
+    user = models.ForeignKey(
+        "users.User",
+        on_delete=models.CASCADE,
+        related_name="push_subscriptions",
+        verbose_name="Người dùng",
+    )
+    company = models.ForeignKey(
+        "users.Company",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="push_subscriptions",
+        verbose_name="Công ty",
+    )
+    endpoint = models.TextField(unique=True, verbose_name="Push Endpoint")
+    p256dh = models.CharField(max_length=255, verbose_name="Khóa công khai P256DH")
+    auth = models.CharField(max_length=255, verbose_name="Auth Secret")
+    user_agent = models.CharField(max_length=500, blank=True, verbose_name="User Agent")
+    device_label = models.CharField(max_length=120, blank=True, verbose_name="Tên thiết bị")
+    is_active = models.BooleanField(default=True, db_index=True, verbose_name="Đang hoạt động")
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Đăng ký Web Push"
+        verbose_name_plural = "Đăng ký Web Push"
+        ordering = ["-updated_at"]
+        indexes = [
+            models.Index(fields=["user", "is_active"]),
+        ]
+
+    def __str__(self):
+        return f"{self.user.full_name or self.user.username} - {self.device_label or 'Device'}"

@@ -56,6 +56,20 @@ def create_notification(
     # Broadcast qua WebSocket nếu Channels đang chạy
     _broadcast_notification(notification)
 
+    # Đẩy Web Push ra màn hình khóa / thông báo thiết bị (iPhone PWA, Android, Desktop)
+    try:
+        from .webpush import send_web_push_to_users
+
+        send_web_push_to_users(
+            [recipient.id],
+            title=notification.title,
+            body=notification.message,
+            url=notification.link or "/",
+            tag=f"crm-notif-{notification.id}",
+        )
+    except Exception as exc:
+        logger.warning("Web Push dispatch failed for notification %s: %s", notification.id, exc)
+
     return notification
 
 

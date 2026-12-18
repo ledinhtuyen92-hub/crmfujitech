@@ -910,6 +910,30 @@ def process_fb_webhook_message(entry: dict):
                 # để đảm bảo tự động tạo KH CRM ngay lập tức
                 extract_and_process_phone_fb_regex(lead, msg_text)
 
+        # Đẩy Web Push thông báo tin nhắn Facebook mới ra màn hình khóa thiết bị
+        if msg_created and sender_type == "customer":
+            try:
+                from notifications.webpush import get_omnichannel_push_recipients, send_web_push_to_users
+
+                recipients = get_omnichannel_push_recipients(
+                    company_id=company.id,
+                    assigned_to_id=lead.assigned_to_id,
+                    view_all_perm="facebook.view_all_inbox",
+                    view_unassigned_perm="facebook.view_unassigned_inbox",
+                )
+                if recipients:
+                    lead_name = lead.fb_user_name or "Khách hàng Facebook"
+                    page_name = lead.page_config.page_name if lead.page_config else "Fanpage"
+                    send_web_push_to_users(
+                        recipients,
+                        title=f"Facebook ({page_name}) · {lead_name}",
+                        body=(msg_text or "[Tin nhắn đính kèm]")[:180],
+                        url=f"/facebook/inbox?lead={lead.id}",
+                        tag=f"fb-lead-{lead.id}",
+                    )
+            except Exception as e:
+                logger.warning(f"[FB Webhook] Không thể gửi Web Push Facebook: {e}")
+
         # Trigger AI chỉ khi page_config bật AI VÀ hội thoại này chưa bị Sale tiếp quản.
         # Đồng thời chỉ trigger khi msg_created = True để tránh gửi 2 lần khi webhook retry.
         if msg_created and sender_type == "customer" and lead.page_config and lead.page_config.is_ai_active and lead.page_config.ai_agent_id:
