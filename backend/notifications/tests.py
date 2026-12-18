@@ -164,3 +164,114 @@ class WebPushIntegrationTests(TestCase):
             view_unassigned_perm="zalo.view_unassigned_inbox",
         )
         self.assertEqual(unassigned_recipients, [self.user_a.id])
+
+    @patch("ai_agents.tasks.send_facebook_message", return_value={"success": True, "message_id": "mid.ai.1"})
+    @patch("ai_agents.tasks.generate_ai_reply", return_value={"reply": "Em chao anh chi a!", "sentiment": "neutral", "extracted_info": {}, "tags": [], "summary": "ok"})
+    @patch("ai_agents.rag_processor.search_knowledge", return_value="")
+    @patch("requests.post", side_effect=TimeoutError("typing_on timeout"))
+    @patch("time.sleep")
+    @patch("ai_agents.tasks.async_extract_contact_info_hybrid.delay")
+    @patch("notifications.webpush.send_web_push_to_users")
+    @patch("facebook_integration.services.get_fb_user_profile", return_value={"name": "Khach Test", "avatar": ""})
+    def test_fb_webhook_push_and_ai_reply_coexist(
+        self,
+        _mock_profile,
+        mock_push,
+        _mock_extract,
+        _mock_sleep,
+        _mock_typing_post,
+        _mock_rag,
+        mock_gen,
+        mock_send_fb,
+    ):
+        from ai_agents.models import AiAgent
+        from ai_agents.tasks import process_ai_reply_facebook, process_ai_reply_zalo
+        from facebook_integration.models import FacebookLead, FacebookMessage, FacebookPageConfig
+        from facebook_integration.services import process_fb_webhook_message
+        from users.models import CompanySettings
+        from zalo_integration.models import SocialLead, ZaloMessage, ZaloOaConfig
+        from zalo_integration.views import ZaloWebhookView
+
+        CompanySettings.objects.update_or_create(
+            company=self.company,
+            defaults={"active_modules": ["facebook", "zalo", "ai_agent"]},
+        )
+        perm_fb_unassigned, _ = Permission.objects.get_or_create(
+            code="facebook.view_unassigned_inbox",
+            defaults={"name": "Xem FB chưa phân công", "module": "facebook"},
+        )
+        self.role_zalo.permissions.add(perm_fb_unassigned)
+
+        agent = AiAgent.objects.create(
+            company=self.company,
+            name="Test AI",
+            model_name="gemini-flash-latest",
+            enable_human_typing=True,
+            debounce_delay=0,
+        )
+        FacebookPageConfig.objects.create(
+            company=self.company,
+            page_name="Test Page",
+            page_id="page_test_001",
+            page_access_token="tok",
+            is_active=True,
+            is_ai_active=True,
+            ai_agent=agent,
+        )
+        with patch("ai_agents.tasks.trigger_facebook_ai") as mock_trigger_fb:
+            process_fb_webhook_message({
+                "id": "page_test_001",
+                "messaging": [{
+                    "sender": {"id": "cust_test_001"},
+                    "recipient": {"id": "page_test_001"},
+                    "timestamp": 1700000001,
+                    "message": {"mid": "mid.cust.1", "text": "Tu van cua composite"},
+                }],
+            })
+            self.assertTrue(mock_push.called)
+            self.assertTrue(mock_trigger_fb.called)
+            lead_id = mock_trigger_fb.call_args[0][0]
+            trigger_msg_id = mock_trigger_fb.call_args[1]["trigger_msg_id"]
+
+        # Verify process_ai_reply_facebook completes even if typing_on fails
+        process_ai_reply_facebook(lead_id, trigger_msg_id=trigger_msg_id)
+        self.assertTrue(mock_gen.called)
+        self.assertTrue(mock_send_fb.called)
+        lead = FacebookLead.objects.get(id=lead_id)
+        self.assertTrue(lead.is_ai_active)
+        self.assertTrue(
+            FacebookMessage.objects.filter(lead=lead, fb_message_id="mid.ai.1", sender_role="ai").exists()
+        )
+
+        # Also verify Zalo webhook push + AI auto-reply coexist cleanly
+        mock_push.reset_mock()
+        mock_gen.reset_mock()
+        oa_cfg = ZaloOaConfig.objects.create(
+            company=self.company,
+            oa_name="Test OA",
+            oa_id="oa_test_001",
+            access_token="zalo_tok",
+            is_active=True,
+            is_ai_active=True,
+            ai_agent=agent,
+        )
+        with patch("zalo_integration.views.fetch_zalo_user_profile", return_value={"display_name": "Khach Zalo", "avatar_url": ""}), \
+             patch("ai_agents.tasks.trigger_zalo_ai") as mock_trigger_zalo, \
+             patch("ai_agents.tasks.send_zalo_chat_message", return_value={"error": 0, "data": {"message_id": "z_ai_1"}}) as mock_send_zalo:
+            view = ZaloWebhookView()
+            view._handle_message(self.company, oa_cfg, {
+                "sender": {"id": "zuid_test_001", "display_name": "Khach Zalo"},
+                "message": {"msg_id": "z_cust_1", "text": "Tu van cua zalo"},
+            })
+            self.assertTrue(mock_push.called)
+            self.assertTrue(mock_trigger_zalo.called)
+            z_lead_id = mock_trigger_zalo.call_args[0][0]
+            z_msg_id = mock_trigger_zalo.call_args[1]["trigger_msg_id"]
+            process_ai_reply_zalo(z_lead_id, trigger_msg_id=z_msg_id)
+            self.assertTrue(mock_gen.called)
+            self.assertTrue(mock_send_zalo.called)
+            z_lead = SocialLead.objects.get(id=z_lead_id)
+            self.assertTrue(z_lead.is_ai_active)
+            self.assertTrue(
+                ZaloMessage.objects.filter(social_lead=z_lead, zalo_msg_id="z_ai_1", sender_role="ai").exists()
+            )

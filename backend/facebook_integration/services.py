@@ -937,7 +937,7 @@ def process_fb_webhook_message(entry: dict):
         # Trigger AI chỉ khi page_config bật AI VÀ hội thoại này chưa bị Sale tiếp quản.
         # Đồng thời chỉ trigger khi msg_created = True để tránh gửi 2 lần khi webhook retry.
         if msg_created and sender_type == "customer" and lead.page_config and lead.page_config.is_ai_active and lead.page_config.ai_agent_id:
-            if msg_text is None:
+            if not msg_text:
                 lead.refresh_from_db(fields=['is_ai_active'])
             if lead.is_ai_active:
                 from ai_agents.tasks import trigger_facebook_ai

@@ -730,8 +730,10 @@ export default function FacebookInboxPage() {
   }, [selectedPage, hasPhoneOnly, phoneFilterMode, statusFilter, hasUnreadOnly, isArchivedOnly, replyFilter, sortBy, isStarredOnly, tagFilter, assignedToFilter, search])
 
   useEffect(() => {
-    if (location.state?.selectedLeadId) {
-      api.get(`/facebook/leads/${location.state.selectedLeadId}/`)
+    const queryLeadId = new URLSearchParams(location.search).get('lead')
+    const targetLeadId = location.state?.selectedLeadId || queryLeadId
+    if (targetLeadId) {
+      api.get(`/facebook/leads/${targetLeadId}/`)
         .then(res => {
           if (res.data) {
             setSelectedLead(res.data)
@@ -742,7 +744,7 @@ export default function FacebookInboxPage() {
           message.error('Bạn không có quyền hoặc hội thoại không tồn tại!')
         })
     }
-  }, [location.state?.selectedLeadId])
+  }, [location.state?.selectedLeadId, location.search])
 
   useEffect(() => {
     if (selectedLead?.id) {

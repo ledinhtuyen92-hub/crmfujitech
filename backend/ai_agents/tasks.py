@@ -195,7 +195,16 @@ def get_product_context(company, search_query, history=None):
 
 
 
+def _safe_close_old_connections():
+    """Đóng các DB connection cũ/hỏng trên worker thread mà không phá transaction test."""
+    from django.db import close_old_connections, connections
+    if any(conn.in_atomic_block for conn in connections.all()):
+        return
+    close_old_connections()
+
+
 def process_ai_reply_zalo(lead_id, is_followup=False, trigger_msg_id=None):
+    _safe_close_old_connections()
     try:
         lead = ZaloLead.objects.get(id=lead_id)
         if not lead.oa_config or not lead.oa_config.is_ai_active or not lead.oa_config.ai_agent:
@@ -207,6 +216,7 @@ def process_ai_reply_zalo(lead_id, is_followup=False, trigger_msg_id=None):
             import time
             delay = lead.oa_config.ai_agent.debounce_delay
             time.sleep(delay)
+            _safe_close_old_connections()
             
         if not is_followup and trigger_msg_id:
             latest_msg = ZaloMessage.objects.filter(social_lead=lead, direction=ZaloMessage.DIRECTION_INBOUND).order_by('-created_at').first()
@@ -215,11 +225,11 @@ def process_ai_reply_zalo(lead_id, is_followup=False, trigger_msg_id=None):
                 return
 
         # Lấy lịch sử
-        messages = ZaloMessage.objects.filter(social_lead=lead).order_by('-created_at')[:10]
+        messages_list = list(ZaloMessage.objects.filter(social_lead=lead).order_by('-created_at')[:10])
         history = []
         visual_search_text = ""
         
-        for m in reversed(messages):
+        for m in reversed(messages_list):
             role = 'user' if m.direction == ZaloMessage.DIRECTION_INBOUND else 'assistant'
             msg_dict = {'role': role, 'content': m.content or ''}
             # Chỉ truyền URL ảnh cho AI, bỏ qua video/audio/file (OpenAI không hỗ trợ)
@@ -242,7 +252,7 @@ def process_ai_reply_zalo(lead_id, is_followup=False, trigger_msg_id=None):
             history.append(msg_dict)
         # RAG Search (Semantic Text Search)
         rag_search_text = ""
-        latest_user_msg = messages.first()
+        latest_user_msg = messages_list[0] if messages_list else None
         if latest_user_msg and latest_user_msg.direction == ZaloMessage.DIRECTION_INBOUND:
             search_query = latest_user_msg.content or ""
             
@@ -284,7 +294,7 @@ def process_ai_reply_zalo(lead_id, is_followup=False, trigger_msg_id=None):
             drip_hours = lead.oa_config.ai_agent.drip_followup_hours or 24
             history.append({'role': 'system', 'content': f'Khách hàng đã không phản hồi hơn {drip_hours} giờ. Hãy viết một câu chào hỏi, gợi mở hoặc hỏi thăm khéo léo để tiếp tục câu chuyện một cách tự nhiên nhất.'})
 
-        result = generate_ai_reply(lead.oa_config.ai_agent, history, lead.display_name + rag_search_text)
+        result = generate_ai_reply(lead.oa_config.ai_agent, history, (lead.display_name or "") + rag_search_text)
         if result.get('error'):
             logger.error(f"[AI Zalo Internal Error] {result.get('reply')}")
             lead.is_ai_active = False
@@ -550,9 +560,12 @@ def process_ai_reply_zalo(lead_id, is_followup=False, trigger_msg_id=None):
             lead.has_ai_followed_up = True
             lead.save(update_fields=['has_ai_followed_up'])
     except Exception as e:
-        logger.error(f'Zalo AI Task Error: {e}')
+        logger.exception(f'Zalo AI Task Error: {e}')
+    finally:
+        _safe_close_old_connections()
 
 def process_ai_reply_facebook(lead_id, is_followup=False, trigger_msg_id=None):
+    _safe_close_old_connections()
     try:
         lead = FacebookLead.objects.get(id=lead_id)
         if not lead.page_config or not lead.page_config.is_ai_active or not lead.page_config.ai_agent:
@@ -564,6 +577,7 @@ def process_ai_reply_facebook(lead_id, is_followup=False, trigger_msg_id=None):
             import time
             delay = lead.page_config.ai_agent.debounce_delay
             time.sleep(delay)
+            _safe_close_old_connections()
             
         if not is_followup and trigger_msg_id:
             latest_msg = FacebookMessage.objects.filter(lead=lead, sender_type='customer').order_by('-created_at').first()
@@ -571,11 +585,11 @@ def process_ai_reply_facebook(lead_id, is_followup=False, trigger_msg_id=None):
                 logger.info(f"Facebook AI debounce: Bỏ qua tin nhắn cũ {trigger_msg_id} do đã có tin mới {latest_msg.id}")
                 return
 
-        messages = FacebookMessage.objects.filter(lead=lead).order_by('-created_at')[:10]
+        messages_list = list(FacebookMessage.objects.filter(lead=lead).order_by('-created_at')[:10])
         history = []
         visual_search_text = ""
         
-        for m in reversed(messages):
+        for m in reversed(messages_list):
             role = 'user' if m.sender_type == 'customer' else 'assistant'
             msg_dict = {'role': role, 'content': m.text or ''}
             # Chỉ truyền URL ảnh cho AI, bỏ qua video/audio/file (OpenAI không hỗ trợ)
@@ -597,7 +611,7 @@ def process_ai_reply_facebook(lead_id, is_followup=False, trigger_msg_id=None):
             history.append(msg_dict)
         # RAG Search (Semantic Text Search)
         rag_search_text = ""
-        latest_user_msg = messages.first()
+        latest_user_msg = messages_list[0] if messages_list else None
         if latest_user_msg and latest_user_msg.sender_type == 'customer':
             search_query = latest_user_msg.text or ""
             
@@ -637,7 +651,7 @@ def process_ai_reply_facebook(lead_id, is_followup=False, trigger_msg_id=None):
             drip_hours = lead.page_config.ai_agent.drip_followup_hours or 24
             history.append({'role': 'system', 'content': f'Khách hàng đã không phản hồi hơn {drip_hours} giờ. Hãy viết một câu chào hỏi, gợi mở hoặc hỏi thăm khéo léo để tiếp tục câu chuyện một cách tự nhiên nhất.'})
 
-        result = generate_ai_reply(lead.page_config.ai_agent, history, lead.fb_user_name + rag_search_text)
+        result = generate_ai_reply(lead.page_config.ai_agent, history, (lead.fb_user_name or "") + rag_search_text)
         logger.info(f"[AI Facebook] Raw AI result for lead {lead.id}: {result}")
         if result.get('error'):
             logger.error(f"[AI Facebook Internal Error] {result.get('reply')}")
@@ -768,13 +782,16 @@ def process_ai_reply_facebook(lead_id, is_followup=False, trigger_msg_id=None):
                 import time
                 delay = min(len(reply_text or '') * 0.03, 5.0) # max 5s delay
                 # Facebook supports typing_on
-                import requests
-                url = f"https://graph.facebook.com/v19.0/me/messages?access_token={lead.page_config.page_access_token}"
-                payload = {
-                    "recipient": {"id": lead.fb_user_id},
-                    "sender_action": "typing_on"
-                }
-                requests.post(url, json=payload)
+                try:
+                    import requests
+                    url = f"https://graph.facebook.com/v19.0/me/messages?access_token={lead.page_config.page_access_token}"
+                    payload = {
+                        "recipient": {"id": lead.fb_user_id},
+                        "sender_action": "typing_on"
+                    }
+                    requests.post(url, json=payload, timeout=5)
+                except Exception as typing_err:
+                    logger.warning(f"[AI Facebook] typing_on failed: {typing_err}")
                 time.sleep(delay)
 
         # Check for function calling (product search)
@@ -913,21 +930,23 @@ def process_ai_reply_facebook(lead_id, is_followup=False, trigger_msg_id=None):
             lead.has_ai_followed_up = True
             lead.save(update_fields=['has_ai_followed_up'])
     except Exception as e:
-        logger.error(f'Facebook AI Task Error: {e}')
+        logger.exception(f'Facebook AI Task Error: {e}')
+    finally:
+        _safe_close_old_connections()
 
 def trigger_zalo_ai(lead_id, is_followup=False, trigger_msg_id=None):
     from zalo_integration.models import ZaloMessage
     if not is_followup and not trigger_msg_id:
         latest_msg = ZaloMessage.objects.filter(social_lead_id=lead_id, direction=ZaloMessage.DIRECTION_INBOUND).order_by('-created_at').first()
         trigger_msg_id = latest_msg.id if latest_msg else None
-    threading.Thread(target=process_ai_reply_zalo, args=(lead_id, is_followup, trigger_msg_id)).start()
+    threading.Thread(target=process_ai_reply_zalo, args=(lead_id, is_followup, trigger_msg_id), daemon=True).start()
 
 def trigger_facebook_ai(lead_id, is_followup=False, trigger_msg_id=None):
     from facebook_integration.models import FacebookMessage
     if not is_followup and not trigger_msg_id:
         latest_msg = FacebookMessage.objects.filter(lead_id=lead_id, sender_type='customer').order_by('-created_at').first()
         trigger_msg_id = latest_msg.id if latest_msg else None
-    threading.Thread(target=process_ai_reply_facebook, args=(lead_id, is_followup, trigger_msg_id)).start()
+    threading.Thread(target=process_ai_reply_facebook, args=(lead_id, is_followup, trigger_msg_id), daemon=True).start()
 
 from celery import shared_task
 from datetime import timedelta
