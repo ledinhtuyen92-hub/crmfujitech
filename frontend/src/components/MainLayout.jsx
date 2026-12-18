@@ -66,7 +66,7 @@ import { useChat } from '../contexts/ChatContext'
 import FloatingChatWidget from './chat/FloatingChatWidget'
 import ErrorBoundary from './common/ErrorBoundary'
 import WebPushModal from './common/WebPushModal'
-import { getWebPushStatus, registerServiceWorker } from '../utils/webPush'
+import { getWebPushStatus, registerServiceWorker, syncAppBadge } from '../utils/webPush'
 
 const { Header, Sider, Content } = Layout
 const { Text, Title } = Typography
@@ -103,6 +103,11 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
     registerServiceWorker().catch(() => {})
     getWebPushStatus().then((st) => setPushStatus(st)).catch(() => {})
   }, [user])
+
+  React.useEffect(() => {
+    if (!user) return
+    syncAppBadge((unreadCount || 0) + (totalUnreadCount || 0))
+  }, [user, unreadCount, totalUnreadCount])
 
   React.useEffect(() => {
     if (!user) return

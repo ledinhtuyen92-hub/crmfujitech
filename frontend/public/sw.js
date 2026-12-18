@@ -58,7 +58,20 @@ self.addEventListener('push', (event) => {
     },
   }
 
-  event.waitUntil(self.registration.showNotification(payload.title || 'Fujitech Hub CRM', options))
+  const notifPromise = self.registration.showNotification(payload.title || 'Fujitech Hub CRM', options)
+
+  let badgePromise = Promise.resolve()
+  if (self.navigator && 'setAppBadge' in self.navigator) {
+    const badgeCount = typeof payload.badge_count === 'number' ? payload.badge_count : 1
+    badgePromise =
+      badgeCount > 0
+        ? self.navigator.setAppBadge(badgeCount).catch(() => {})
+        : self.navigator.clearAppBadge
+          ? self.navigator.clearAppBadge().catch(() => {})
+          : Promise.resolve()
+  }
+
+  event.waitUntil(Promise.all([notifPromise, badgePromise]))
 })
 
 self.addEventListener('notificationclick', (event) => {

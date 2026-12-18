@@ -113,6 +113,10 @@ class WebPushIntegrationTests(TestCase):
         self.assertTrue(PushSubscription.objects.filter(id=sub_valid.id).exists())
         self.assertFalse(PushSubscription.objects.filter(id=sub_expired.id).exists())
 
+        import json as _json
+        sent_payload = _json.loads(mock_webpush.call_args_list[0].kwargs["data"])
+        self.assertGreaterEqual(sent_payload.get("badge_count", 0), 1)
+
     @patch("notifications.webpush.send_web_push_to_users")
     def test_create_notification_and_chat_hooks(self, mock_dispatch):
         create_notification(

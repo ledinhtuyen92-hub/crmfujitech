@@ -32,6 +32,39 @@ def _build_vapid_instance(private_key_raw: str):
     return Vapid.from_string(private_key_raw)
 
 
+def get_user_app_badge_count(user_id: int) -> int:
+    """
+    Tính tổng số thông báo chưa đọc (Hệ thống CRM + Chat nội bộ) của user
+    để hiển thị badge số đỏ trên icon ứng dụng (iOS PWA / Desktop).
+    """
+    total = 0
+    try:
+        from .models import Notification
+        total += Notification.objects.filter(recipient_id=user_id, is_read=False).count()
+    except Exception:
+        pass
+
+    try:
+        from django.db.models import F
+        from chat.models import ChatMessage
+
+        total += (
+            ChatMessage.objects.filter(
+                conversation__participants__user_id=user_id,
+                conversation__participants__is_hidden=False,
+                conversation__is_active=True,
+                is_deleted=False,
+                id__gt=F("conversation__participants__last_read_message_id"),
+            )
+            .exclude(sender_id=user_id)
+            .count()
+        )
+    except Exception:
+        pass
+
+    return max(1, total)
+
+
 def send_web_push_sync(
     user_ids,
     title: str,
@@ -68,7 +101,7 @@ def send_web_push_sync(
     _, priv_key, claims_email = get_vapid_credentials()
     vapid_obj = _build_vapid_instance(priv_key)
 
-    payload_dict = {
+    base_payload = {
         "title": (title or "Fujitech Hub CRM")[:120],
         "body": (body or "")[:240],
         "url": url or "/",
@@ -78,16 +111,22 @@ def send_web_push_sync(
         "timestamp": int(timezone.now().timestamp() * 1000),
     }
     if extra_data and isinstance(extra_data, dict):
-        payload_dict.update(extra_data)
+        base_payload.update(extra_data)
 
-    payload_json = json.dumps(payload_dict, ensure_ascii=False)
-
+    badge_cache: dict[int, int] = {}
     sent_ids = []
     removed_ids = []
     failed_count = 0
     errors = []
 
     for sub in subs:
+        if sub.user_id not in badge_cache:
+            badge_cache[sub.user_id] = get_user_app_badge_count(sub.user_id)
+
+        payload_dict = dict(base_payload)
+        payload_dict["badge_count"] = badge_cache[sub.user_id]
+        payload_json = json.dumps(payload_dict, ensure_ascii=False)
+
         subscription_info = {
             "endpoint": sub.endpoint,
             "keys": {

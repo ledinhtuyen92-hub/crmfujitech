@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useNavigate } from 'react-router-dom'
 import { message } from 'antd'
 import api from '../utils/api'
-import { syncExistingSubscriptionIfGranted, unsubscribeDeviceFromPush } from '../utils/webPush'
+import { syncAppBadge, syncExistingSubscriptionIfGranted, unsubscribeDeviceFromPush } from '../utils/webPush'
 
 const AuthContext = createContext(null)
 
@@ -80,6 +80,7 @@ export function AuthProvider({ children }) {
   // ── Đăng xuất ──────────────────────────────────────────────────────
   const logout = useCallback(async () => {
     await unsubscribeDeviceFromPush().catch(() => {})
+    syncAppBadge(0)
     localStorage.removeItem('accessToken')
     localStorage.removeItem('refreshToken')
     setUser(null)

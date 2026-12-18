@@ -210,3 +210,22 @@ export async function syncExistingSubscriptionIfGranted() {
     // Bỏ qua nếu đồng bộ ngầm thất bại
   }
 }
+
+/**
+ * Cập nhật số badge đỏ trên biểu tượng ứng dụng ngoài màn hình chính (iOS 16.4+ / Android / Desktop PWA).
+ */
+export function syncAppBadge(count) {
+  if (typeof navigator === 'undefined') return
+  const num = Math.max(0, Number(count) || 0)
+  try {
+    if (num > 0 && 'setAppBadge' in navigator) {
+      navigator.setAppBadge(num).catch(() => {})
+    } else if (num === 0 && 'clearAppBadge' in navigator) {
+      navigator.clearAppBadge().catch(() => {})
+    } else if (num === 0 && 'setAppBadge' in navigator) {
+      navigator.setAppBadge(0).catch(() => {})
+    }
+  } catch {
+    // Bỏ qua trên các trình duyệt không hỗ trợ Badging API
+  }
+}
