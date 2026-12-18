@@ -751,20 +751,21 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           <Header
             style={{
               height: headerCollapsed ? 0 : (isMobile ? 'auto' : 80),
-              minHeight: headerCollapsed ? 0 : (isMobile ? 70 : 80),
+              minHeight: headerCollapsed ? 0 : (isMobile ? 58 : 80),
               lineHeight: 'normal',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              gap: isMobile ? 8 : 16,
               background: isDarkMode
                 ? '#1e293b'
                 : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
               boxShadow: headerCollapsed
                 ? 'none'
                 : (isDarkMode
-                  ? '0 4px 18px rgba(0, 0, 0, 0.28)'
-                  : '0 4px 18px rgba(15, 23, 42, 0.08)'),
-              padding: headerCollapsed ? 0 : (isMobile ? '12px 16px' : '0 24px'),
+                  ? '0 2px 12px rgba(0, 0, 0, 0.28)'
+                  : '0 2px 12px rgba(15, 23, 42, 0.06)'),
+              padding: headerCollapsed ? 0 : (isMobile ? '10px 14px' : '0 24px'),
               position: 'relative',
               zIndex: 10,
               flexShrink: 0,
@@ -778,16 +779,17 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 16,
+              gap: isMobile ? 10 : 16,
               minWidth: 0,
+              flex: 1,
             }}
           >
             {isMobile && (
               <Button
                 type="text"
-                icon={<MenuOutlined style={{ fontSize: 20 }} />}
+                icon={<MenuOutlined style={{ fontSize: 19 }} />}
                 onClick={() => setDrawerVisible(true)}
-                style={{ marginLeft: -8 }}
+                style={{ marginLeft: -6, flexShrink: 0, padding: '4px 6px' }}
               />
             )}
             <div
@@ -808,17 +810,19 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             >
               <SmileOutlined style={{ fontSize: 24, color: isDarkMode ? '#60a5fa' : '#2563eb', animation: 'wave 2.5s infinite', transformOrigin: '70% 70%' }} />
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, overflow: 'hidden' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 1 : 2, minWidth: 0, flex: 1, overflow: 'hidden' }}>
               <Title
                 level={3}
                 style={{
                   margin: 0,
-                  fontSize: isMobile ? 16 : 22,
+                  fontSize: isMobile ? 15 : 22,
                   fontWeight: 800,
                   wordBreak: 'break-word',
                   fontFamily: "'Inter', sans-serif",
-                  lineHeight: 1.2,
-                  marginBottom: isMobile ? 4 : 0
+                  lineHeight: 1.25,
+                  whiteSpace: isMobile ? 'nowrap' : 'normal',
+                  overflow: isMobile ? 'hidden' : 'visible',
+                  textOverflow: isMobile ? 'ellipsis' : 'clip',
                 }}
               >
                 <span
@@ -835,7 +839,18 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
                   Xin chào, {user?.full_name || user?.username}!
                 </span>
               </Title>
-              <Text type="secondary" style={{ fontSize: isMobile ? 11 : 13, fontWeight: 500, fontFamily: "'Inter', sans-serif", lineHeight: 1.3 }}>
+              <Text
+                type="secondary"
+                style={{
+                  fontSize: isMobile ? 11 : 13,
+                  fontWeight: 500,
+                  fontFamily: "'Inter', sans-serif",
+                  lineHeight: 1.3,
+                  whiteSpace: isMobile ? 'nowrap' : 'normal',
+                  overflow: isMobile ? 'hidden' : 'visible',
+                  textOverflow: isMobile ? 'ellipsis' : 'clip',
+                }}
+              >
                 {greetingMessage}
               </Text>
             </div>
@@ -855,7 +870,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             </style>
           </div>
 
-          <Space size={20} align="center" style={{ flexShrink: 0 }}>
+          <Space size={isMobile ? 12 : 20} align="center" style={{ flexShrink: 0 }}>
             <Switch
               checked={isDarkMode}
               checkedChildren={<MoonOutlined />}
@@ -1010,7 +1025,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             style={{
               position: 'absolute',
               top: '100%',
-              right: isMobile ? 16 : 24,
+              right: isMobile ? 12 : 24,
               zIndex: 102,
               width: isMobile ? 42 : 34,
               height: isMobile ? 22 : 16,
@@ -1043,7 +1058,9 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           id="main-content-scroll"
           style={{
             margin: '0',
-            padding: location.pathname.includes('/inbox') ? 0 : '24px',
+            padding: (location.pathname.includes('/inbox') || (isMobile && location.pathname.startsWith('/internal-chat')))
+              ? 0
+              : (isMobile ? '12px 12px calc(76px + env(safe-area-inset-bottom, 0px))' : '24px'),
             flex: 1,
             minHeight: 0,
             display: 'flex',
@@ -1062,7 +1079,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
               type="warning"
               showIcon
               banner
-              style={{ marginBottom: 20, borderRadius: 8, border: '1px solid #f59e0b', background: '#fffbeb', color: '#b45309', fontWeight: 500 }}
+              style={{ marginBottom: isMobile ? 12 : 20, borderRadius: 8, border: '1px solid #f59e0b', background: '#fffbeb', color: '#b45309', fontWeight: 500 }}
             />
           )}
           {children}

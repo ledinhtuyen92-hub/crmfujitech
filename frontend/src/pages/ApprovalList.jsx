@@ -315,7 +315,7 @@ export default function ApprovalList() {
 
   return (
     <section style={{ width: '100%', minWidth: 0 }}>
-      <Row justify="space-between" align="middle" style={{ marginBottom: 24 }} gutter={[16, 16]}>
+      <Row justify="space-between" align="middle" style={{ marginBottom: isMobile ? 14 : 24 }} gutter={[12, 12]}>
         <Col xs={24} md={12}>
           <Title level={isMobile ? 4 : 3} style={{ margin: 0 }}>
             <AuditOutlined style={{ color: '#0284c7', marginRight: 10 }} />

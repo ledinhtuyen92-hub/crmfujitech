@@ -1215,16 +1215,16 @@ function CustomerList() {
 
   return (
     <section>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16, marginBottom: 20 }}>
-        <div style={{ flexShrink: 0 }}>
-          <Title level={2} style={{ margin: 0, whiteSpace: 'nowrap' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'flex-start', flexWrap: 'wrap', gap: isMobile ? 12 : 16, marginBottom: isMobile ? 14 : 20 }}>
+        <div style={{ minWidth: 0 }}>
+          <Title level={2} style={{ margin: 0 }}>
             <TeamOutlined style={{ marginRight: 10, color: '#1649c9' }} />
             Quản lý Khách hàng
           </Title>
           <Text type="secondary">Theo dõi và quản lý khách hàng</Text>
         </div>
 
-        <Space wrap style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Space wrap style={{ width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
           {isCompanyAdmin && (
             <Tooltip title="Khi BẬT, hệ thống tự động chia khách hàng mới cho Sale có ít khách nhất">
               <Space style={{ background: '#eff6ff', padding: '4px 12px', borderRadius: 8, border: '1px solid #bfdbfe', marginRight: 4 }}>
@@ -1286,7 +1286,7 @@ function CustomerList() {
       )}
 
       {showUpcomingBanner && upcomingFollowUpsCount > 0 && (
-        <div style={{ marginBottom: 20, padding: '16px 24px', background: '#fff1f0', border: '1px solid #ffa39e', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ marginBottom: isMobile ? 14 : 20, padding: isMobile ? '12px 14px' : '16px 24px', background: '#fff1f0', border: '1px solid #ffa39e', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
             <div style={{ background: '#f5222d', borderRadius: '50%', width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px rgba(245, 34, 45, 0.3)' }}>
               <AlertOutlined style={{ color: '#fff', fontSize: 20 }} />
