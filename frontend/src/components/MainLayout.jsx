@@ -77,10 +77,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
   const { token } = theme.useToken()
   const screens = useBreakpoint()
   const isMobile = screens.lg === false
-  const isIosStandalone = typeof window !== 'undefined' && window.navigator?.standalone === true
-  const iosTopSafePadding = isIosStandalone
-    ? 'max(env(safe-area-inset-top, 0px), 54px)'
-    : 'env(safe-area-inset-top, 0px)'
+  const iosTopSafePadding = 'env(safe-area-inset-top, 0px)'
   const [drawerVisible, setDrawerVisible] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [headerCollapsed, setHeaderCollapsed] = useState(false)
@@ -691,7 +688,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           <Header
             style={{
               height: headerCollapsed ? 0 : (isMobile ? 'auto' : 80),
-              minHeight: headerCollapsed ? 0 : (isMobile ? 58 : 80),
+              minHeight: headerCollapsed ? 0 : (isMobile ? 54 : 80),
               lineHeight: 'normal',
               display: 'flex',
               alignItems: 'center',
@@ -699,7 +696,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
               gap: isMobile ? 8 : 16,
               background: 'transparent',
               boxShadow: 'none',
-              padding: headerCollapsed ? 0 : (isMobile ? '10px 14px' : '0 24px'),
+              padding: headerCollapsed ? 0 : (isMobile ? '8px 14px' : '0 24px'),
               position: 'relative',
               zIndex: 10,
               flexShrink: 0,
