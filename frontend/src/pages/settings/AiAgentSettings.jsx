@@ -828,9 +828,9 @@ export default function AiAgentSettings() {
                                 <Select.Option value='o1'>O1 (Siêu trí tuệ)</Select.Option>
                               </>)}
                               {provider === 'gemini' && (<>
-                                <Select.Option value='gemini-flash-lite-latest'>Gemini Flash Lite (Siêu nhẹ)</Select.Option>
-                                <Select.Option value='gemini-flash-latest'>Gemini Flash Latest (Khuyên dùng)</Select.Option>
-                                <Select.Option value='gemini-pro-latest'>Gemini Pro Latest (Thông minh nhất)</Select.Option>
+                                <Select.Option value='gemini-flash-lite-latest'>Gemini Flash Lite Latest (Tự động bản siêu nhẹ)</Select.Option>
+                                <Select.Option value='gemini-flash-latest'>Gemini Flash Latest (Tự động chọn bản tối ưu)</Select.Option>
+                                <Select.Option value='gemini-pro-latest'>Gemini Pro Latest (Tự động bản thông minh nhất)</Select.Option>
                               </>)}
                               {provider === 'anthropic' && (<>
                                 <Select.Option value='claude-3-5-haiku-20241022'>Claude 3.5 Haiku (Nhanh, Rẻ)</Select.Option>
