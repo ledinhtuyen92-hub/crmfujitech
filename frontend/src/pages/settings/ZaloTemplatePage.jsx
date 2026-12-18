@@ -232,72 +232,135 @@ export default function ZaloTemplatePage() {
 
   return (
     <div>
-      <div style={{ marginBottom: 24, display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'flex-start', gap: 16 }}>
-        <div>
-          <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <FileTextOutlined style={{ color: '#0068ff' }} />
-            Quản lý Mẫu ZNS
-          </Title>
-          <Text type="secondary">Đồng bộ các mẫu tin nhắn ZNS đã được Zalo OA xét duyệt để gửi cho khách hàng</Text>
-        </div>
-        <Space>
-          <Button
-            icon={<BookOutlined />}
-            onClick={() => setCheatSheetOpen(true)}
-          >
-            📋 Danh mục biến hệ thống
-          </Button>
-          {canManageTemplates && (
-            <>
+      {isMobile ? (
+        <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Text type="secondary" style={{ fontSize: 13, lineHeight: 1.45 }}>
+            Đồng bộ các mẫu tin nhắn ZNS đã được Zalo OA xét duyệt để gửi cho khách hàng
+          </Text>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Button
+              icon={<BookOutlined />}
+              onClick={() => setCheatSheetOpen(true)}
+              style={{ flex: '1 1 calc(50% - 4px)', borderRadius: 10, height: 38 }}
+            >
+              Biến hệ thống
+            </Button>
+            {canManageTemplates && (
               <Button
                 icon={<CloudSyncOutlined />}
                 onClick={handleSyncTemplates}
                 loading={syncing}
+                style={{ flex: '1 1 calc(50% - 4px)', borderRadius: 10, height: 38 }}
               >
-                Đồng bộ từ Zalo
+                Đồng bộ Zalo
               </Button>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => handleOpenModal()}
-                style={{ background: '#0068ff', borderColor: '#0068ff' }}
-              >
-                Thêm Mẫu ZNS
-              </Button>
-            </>
+            )}
+          </div>
+          {canManageTemplates && (
+            <Button
+              type="primary"
+              size="large"
+              block
+              icon={<PlusOutlined />}
+              onClick={() => handleOpenModal()}
+              style={{ background: '#0068ff', borderColor: '#0068ff', borderRadius: 10, height: 42, fontWeight: 600 }}
+            >
+              Thêm Mẫu ZNS
+            </Button>
           )}
-        </Space>
-      </div>
+        </div>
+      ) : (
+        <div style={{ marginBottom: 24, display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+          <div>
+            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <FileTextOutlined style={{ color: '#0068ff' }} />
+              Quản lý Mẫu ZNS
+            </Title>
+            <Text type="secondary">Đồng bộ các mẫu tin nhắn ZNS đã được Zalo OA xét duyệt để gửi cho khách hàng</Text>
+          </div>
+          <Space>
+            <Button
+              icon={<BookOutlined />}
+              onClick={() => setCheatSheetOpen(true)}
+            >
+              Danh mục biến hệ thống
+            </Button>
+            {canManageTemplates && (
+              <>
+                <Button
+                  icon={<CloudSyncOutlined />}
+                  onClick={handleSyncTemplates}
+                  loading={syncing}
+                >
+                  Đồng bộ từ Zalo
+                </Button>
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  onClick={() => handleOpenModal()}
+                  style={{ background: '#0068ff', borderColor: '#0068ff' }}
+                >
+                  Thêm Mẫu ZNS
+                </Button>
+              </>
+            )}
+          </Space>
+        </div>
+      )}
 
-      <Card style={{ borderRadius: 12 }} bodyStyle={{ padding: 0 }}>
-        {isMobile ? (
-          <List
-            dataSource={templates}
-            loading={loading}
-            renderItem={(record) => {
-              return (
-                <List.Item style={{ padding: '16px', display: 'block', borderBottom: '1px solid #f0f0f0' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                    <Text strong style={{ fontSize: 15 }}>{record.name}</Text>
-                    <Tag color={record.is_active ? 'success' : 'default'} style={{ margin: 0 }}>
-                      {record.is_active ? 'Hoạt động' : 'Tạm dừng'}
-                    </Tag>
+      {isMobile ? (
+        <List
+          split={false}
+          dataSource={templates}
+          loading={loading}
+          renderItem={(record) => {
+            return (
+              <List.Item
+                style={{
+                  padding: 14,
+                  marginBottom: 10,
+                  borderRadius: 14,
+                  background: '#fff',
+                  border: '1px solid #eef2f6',
+                  boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+                  display: 'block',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
+                  <Text strong style={{ fontSize: 15, wordBreak: 'break-word', flex: 1 }}>{record.name}</Text>
+                  <Tag color={record.is_active ? 'success' : 'default'} style={{ margin: 0, borderRadius: 6, flexShrink: 0 }}>
+                    {record.is_active ? 'Hoạt động' : 'Tạm dừng'}
+                  </Tag>
+                </div>
+
+                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: 10, border: '1px solid #f1f5f9', marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Text type="secondary" style={{ fontSize: 12.5 }}>Template ID:</Text>
+                    <Tag color="blue" style={{ margin: 0, borderRadius: 6 }}>{record.zalo_template_id}</Tag>
                   </div>
-                  
-                  <div style={{ marginBottom: 12 }}>
-                    <Text type="secondary" style={{ fontSize: 13, marginRight: 8 }}>Template ID:</Text>
-                    <Tag color="blue" style={{ margin: 0 }}>{record.zalo_template_id}</Tag>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Text type="secondary" style={{ fontSize: 12.5 }}>OA Gửi:</Text>
+                    {record.oa_name
+                      ? <Tag color="geekblue" style={{ margin: 0, borderRadius: 6 }}>{record.oa_name}</Tag>
+                      : <Tag color="warning" style={{ margin: 0, borderRadius: 6 }}>Chưa gán OA</Tag>}
                   </div>
+                </div>
 
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed #f0f0f0', paddingTop: 12 }}>
-                    <Text type="secondary" style={{ fontSize: 12 }}>Ngày tạo: {dayjs(record.created_at).format('DD/MM/YYYY')}</Text>
-                    <Space size="small">
-                      {canManageTemplates && (
-                        <Button type="text" icon={<EditOutlined style={{ color: '#1677ff' }} />} onClick={() => handleOpenModal(record)} />
-                      )}
-                      {canManageTemplates && (
-                        <Button type="text" danger icon={<DeleteOutlined />} onClick={() => {
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed #e2e8f0', paddingTop: 10, gap: 8 }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>Ngày tạo: {dayjs(record.created_at).format('DD/MM/YYYY')}</Text>
+                  <Space size={6}>
+                    {canManageTemplates && (
+                      <Button size="small" icon={<EditOutlined />} onClick={() => handleOpenModal(record)} style={{ borderRadius: 8 }}>
+                        Sửa
+                      </Button>
+                    )}
+                    {canManageTemplates && (
+                      <Button
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        style={{ borderRadius: 8 }}
+                        onClick={() => {
                           Modal.confirm({
                             title: 'Xác nhận xóa',
                             content: `Bạn có chắc chắn muốn xóa mẫu ZNS "${record.name}"?`,
@@ -306,15 +369,19 @@ export default function ZaloTemplatePage() {
                             cancelText: 'Hủy',
                             onOk: () => handleDelete(record.id),
                           })
-                        }} />
-                      )}
-                    </Space>
-                  </div>
-                </List.Item>
-              )
-            }}
-          />
-        ) : (
+                        }}
+                      >
+                        Xóa
+                      </Button>
+                    )}
+                  </Space>
+                </div>
+              </List.Item>
+            )
+          }}
+        />
+      ) : (
+        <Card style={{ borderRadius: 12 }} styles={{ body: { padding: 0 } }}>
           <Table scroll={{ x: 'max-content' }}
             columns={columns}
             dataSource={templates}
@@ -322,8 +389,8 @@ export default function ZaloTemplatePage() {
             loading={loading}
             pagination={false}
           />
-        )}
-      </Card>
+        </Card>
+      )}
 
       <Modal
         title={
@@ -338,7 +405,8 @@ export default function ZaloTemplatePage() {
         okText="Lưu Mẫu ZNS"
         cancelText="Huỷ"
         confirmLoading={saving}
-        width={600}
+        width={isMobile ? '96vw' : 600}
+        styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}
         okButtonProps={{ style: { background: '#0068ff', borderColor: '#0068ff' } }}
       >
         <Alert
@@ -387,7 +455,7 @@ export default function ZaloTemplatePage() {
           <Form.Item 
             name="params_schema" 
             label={
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', flexWrap: 'wrap', gap: 6 }}>
                 <span>
                   Cấu trúc Tham số (JSON)
                   <Tooltip title="Các tham số (biến) mà Zalo yêu cầu truyền vào mẫu này. Định dạng JSON mapping giữa key tham số và mô tả.">
@@ -401,7 +469,7 @@ export default function ZaloTemplatePage() {
                   onClick={() => setCheatSheetOpen(true)}
                   style={{ padding: 0, fontSize: 12, height: 'auto', fontWeight: 600, color: '#2563eb' }}
                 >
-                  📋 Tra cứu & Chèn nhanh
+                  Tra cứu & Chèn nhanh
                 </Button>
               </div>
             }

@@ -1,29 +1,31 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
   Badge, Button, Card, Col, DatePicker, Divider, Drawer, Empty, Form, Input,
-  InputNumber, Modal, Popconfirm, Row, Select, Space, Spin, Statistic,
+  InputNumber, List, Modal, Popconfirm, Row, Select, Space, Spin, Statistic,
   Switch, Table, Tag, Tabs, Tooltip, Typography, message, Checkbox,
   Radio, Alert, Progress
 } from 'antd'
 import {
   PlusOutlined, EditOutlined, DeleteOutlined, PlayCircleOutlined,
   PauseCircleOutlined, ThunderboltOutlined, HistoryOutlined,
-  CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined,
+  CheckCircleOutlined, CloseCircleOutlined,
   BarChartOutlined, ExperimentOutlined, ReloadOutlined,
   RocketOutlined, BellOutlined, CalendarOutlined, GiftOutlined,
-  CarOutlined, SettingOutlined, InfoCircleOutlined, EyeOutlined, BookOutlined
+  CarOutlined, SettingOutlined, EyeOutlined, BookOutlined,
+  MobileOutlined, RiseOutlined, SendOutlined, FileTextOutlined
 } from '@ant-design/icons'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip,
-  Legend, ResponsiveContainer, Cell
+  Legend, ResponsiveContainer
 } from 'recharts'
 import dayjs from 'dayjs'
 import api from '../../utils/api'
+import { useResponsive } from '../../hooks/useResponsive'
 import ZnsMappingCheatSheetModal from '../../components/ZnsMappingCheatSheetModal'
 
 const { RangePicker } = DatePicker
 
-const { Title, Text, Paragraph } = Typography
+const { Title, Text } = Typography
 const { Option } = Select
 
 // ── Campaign type config ──────────────────────────────────────────────────────
@@ -93,6 +95,7 @@ const STATUS_LOG_LABEL = { sent: 'Thành công', failed: 'Thất bại', pending
 const fmt = (iso) => iso ? dayjs(iso).format('HH:mm DD/MM/YYYY') : '—'
 
 export default function ZnsCampaignPage() {
+  const { isMobile } = useResponsive()
   // ── State ─────────────────────────────────────────────────────────────────
   const [campaigns, setCampaigns] = useState([])
   const [templates, setTemplates] = useState([])
@@ -498,40 +501,79 @@ export default function ZnsCampaignPage() {
   return (
     <div style={{ width: '100%', overflowX: 'hidden' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
-        <div>
-          <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <RocketOutlined style={{ color: '#2563eb' }} />
-            Chiến dịch ZNS
-          </Title>
-          <Text type="secondary" style={{ fontSize: 13 }}>
+      {isMobile ? (
+        <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Text type="secondary" style={{ fontSize: 13, lineHeight: 1.45 }}>
             Tạo và quản lý các chiến dịch gửi tin nhắn ZNS tự động
           </Text>
-        </div>
-        <Space wrap>
-          <Button icon={<BookOutlined />} onClick={() => setCheatSheetOpen(true)}>📋 Danh mục biến mapping</Button>
-          <Button icon={<ReloadOutlined />} onClick={fetchCampaigns} loading={loading}>Làm mới</Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}
-            style={{ background: '#2563eb' }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button
+              icon={<BookOutlined />}
+              onClick={() => setCheatSheetOpen(true)}
+              style={{ flex: 1, borderRadius: 10, height: 38 }}
+            >
+              Biến mapping
+            </Button>
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={fetchCampaigns}
+              loading={loading}
+              style={{ flex: 1, borderRadius: 10, height: 38 }}
+            >
+              Làm mới
+            </Button>
+          </div>
+          <Button
+            type="primary"
+            size="large"
+            block
+            icon={<PlusOutlined />}
+            onClick={openCreate}
+            style={{ background: '#2563eb', borderRadius: 10, height: 42, fontWeight: 600 }}
+          >
             Tạo chiến dịch mới
           </Button>
-        </Space>
-      </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+          <div>
+            <Title level={4} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <RocketOutlined style={{ color: '#2563eb' }} />
+              Chiến dịch ZNS
+            </Title>
+            <Text type="secondary" style={{ fontSize: 13 }}>
+              Tạo và quản lý các chiến dịch gửi tin nhắn ZNS tự động
+            </Text>
+          </div>
+          <Space wrap>
+            <Button icon={<BookOutlined />} onClick={() => setCheatSheetOpen(true)}>Danh mục biến mapping</Button>
+            <Button icon={<ReloadOutlined />} onClick={fetchCampaigns} loading={loading}>Làm mới</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}
+              style={{ background: '#2563eb' }}>
+              Tạo chiến dịch mới
+            </Button>
+          </Space>
+        </div>
+      )}
 
       {/* Stats cards */}
-      <Row gutter={16} style={{ marginBottom: 24 }}>
+      <Row gutter={isMobile ? [8, 8] : 16} style={{ marginBottom: isMobile ? 14 : 24 }}>
         {[
           { label: 'Tổng chiến dịch', value: campaigns.length, color: '#2563eb', icon: <RocketOutlined /> },
-          { label: 'Đang hoạt động', value: campaigns.filter(c => c.is_active).length, color: '#16a34a', icon: <PlayCircleOutlined /> },
+          { label: 'Đang bật', value: campaigns.filter(c => c.is_active).length, color: '#16a34a', icon: <PlayCircleOutlined /> },
           { label: 'Đã tắt', value: campaigns.filter(c => !c.is_active).length, color: '#9ca3af', icon: <PauseCircleOutlined /> },
         ].map((s, i) => (
-          <Col span={8} key={i}>
-            <Card bordered={false} style={{ background: '#f8fafc', borderRadius: 12 }}>
+          <Col xs={8} md={8} key={i}>
+            <Card
+              bordered={false}
+              style={{ background: isMobile ? '#fff' : '#f8fafc', borderRadius: isMobile ? 12 : 12, border: isMobile ? '1px solid #eef2f6' : 'none' }}
+              styles={{ body: { padding: isMobile ? '10px 8px' : undefined, textAlign: isMobile ? 'center' : 'left' } }}
+            >
               <Statistic
-                title={<span style={{ fontSize: 13, color: '#64748b' }}>{s.label}</span>}
+                title={<span style={{ fontSize: isMobile ? 11.5 : 13, color: '#64748b' }}>{s.label}</span>}
                 value={s.value}
-                valueStyle={{ color: s.color, fontSize: 28, fontWeight: 800 }}
-                prefix={s.icon}
+                valueStyle={{ color: s.color, fontSize: isMobile ? 20 : 28, fontWeight: 800 }}
+                prefix={isMobile ? null : s.icon}
               />
             </Card>
           </Col>
@@ -544,8 +586,86 @@ export default function ZnsCampaignPage() {
           {
             key: 'list',
             label: <span><RocketOutlined /> Danh sách</span>,
-            children: (
+            children: isMobile ? (
+              <List
+                split={false}
+                dataSource={campaigns}
+                loading={loading}
+                pagination={{ pageSize: 20, size: 'small' }}
+                locale={{ emptyText: <Empty description="Chưa có chiến dịch nào. Tạo chiến dịch đầu tiên!" /> }}
+                renderItem={(row) => {
+                  const cfg = CAMPAIGN_TYPES[row.campaign_type] || CAMPAIGN_TYPES.custom
+                  return (
+                    <List.Item
+                      style={{
+                        padding: 14,
+                        marginBottom: 10,
+                        borderRadius: 14,
+                        background: '#fff',
+                        border: '1px solid #eef2f6',
+                        boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+                        display: 'block',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1, minWidth: 0 }}>
+                          <div style={{ width: 38, height: 38, borderRadius: 10, background: cfg.bg, color: cfg.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
+                            {cfg.icon}
+                          </div>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontWeight: 700, fontSize: 15, color: '#0f172a', wordBreak: 'break-word' }}>{row.name}</div>
+                            <Tag color={cfg.color} style={{ fontSize: 11, marginTop: 4, marginInlineEnd: 0, borderRadius: 6 }}>{cfg.label}</Tag>
+                          </div>
+                        </div>
+                        <Switch
+                          size="small"
+                          checked={row.is_active}
+                          onChange={(checked) => handleToggle(row.id, checked)}
+                          style={{ background: row.is_active ? '#16a34a' : '#9ca3af', flexShrink: 0 }}
+                        />
+                      </div>
+
+                      <div style={{ background: '#f8fafc', padding: '8px 10px', borderRadius: 10, border: '1px solid #f1f5f9', marginBottom: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div style={{ fontSize: 12.5 }}>
+                          <Text type="secondary">Mẫu ZNS: </Text>
+                          <Text strong>{row.template_name || 'Chưa chọn mẫu'}</Text>
+                        </div>
+                        <div style={{ fontSize: 12 }}>
+                          <Text type="secondary">Cập nhật: </Text>
+                          <Text type="secondary">{fmt(row.updated_at)}</Text>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', borderTop: '1px dashed #e2e8f0', paddingTop: 10 }}>
+                        <Button size="small" icon={<HistoryOutlined />} onClick={() => openLogDrawer(row)} style={{ borderRadius: 8 }}>
+                          Lịch sử
+                        </Button>
+                        <Button
+                          size="small"
+                          icon={<ExperimentOutlined />}
+                          onClick={() => {
+                            setTestCampaignId(row.id)
+                            setTestPhone('')
+                            setTestModalOpen(true)
+                          }}
+                          style={{ borderRadius: 8 }}
+                        >
+                          Test
+                        </Button>
+                        <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(row)} style={{ borderRadius: 8 }}>
+                          Sửa
+                        </Button>
+                        <Popconfirm title="Xóa chiến dịch này?" onConfirm={() => handleDelete(row.id)} okText="Xóa" cancelText="Hủy">
+                          <Button size="small" danger icon={<DeleteOutlined />} style={{ borderRadius: 8 }} />
+                        </Popconfirm>
+                      </div>
+                    </List.Item>
+                  )
+                }}
+              />
+            ) : (
               <Table
+                scroll={{ x: 'max-content' }}
                 dataSource={campaigns}
                 columns={columns}
                 rowKey="id"
@@ -558,25 +678,32 @@ export default function ZnsCampaignPage() {
           {
             key: 'report',
             label: <span><BarChartOutlined /> Báo cáo tổng hợp</span>,
-            children: <CampaignReport campaigns={campaigns} />,
+            children: <CampaignReport isMobile={isMobile} />,
           },
         ]}
       />
 
       {/* ── Drawer Tạo/Sửa ── */}
       <Drawer
-        title={editingCampaign ? '✏️ Sửa chiến dịch' : '🚀 Tạo chiến dịch ZNS mới'}
+        title={
+          <Space>
+            <RocketOutlined style={{ color: '#2563eb' }} />
+            <span>{editingCampaign ? 'Sửa chiến dịch ZNS' : 'Tạo chiến dịch ZNS mới'}</span>
+          </Space>
+        }
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        width={520}
+        width={isMobile ? '100vw' : 520}
         footer={
-          <Space style={{ float: 'right' }}>
-            <Button onClick={() => setDrawerOpen(false)}>Hủy</Button>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setDrawerOpen(false)} style={{ flex: isMobile ? 1 : 'none', height: isMobile ? 40 : undefined, borderRadius: 8 }}>
+              Hủy
+            </Button>
             <Button type="primary" loading={saving} onClick={handleSave}
-              style={{ background: '#2563eb' }}>
+              style={{ background: '#2563eb', flex: isMobile ? 1 : 'none', height: isMobile ? 40 : undefined, borderRadius: 8 }}>
               {editingCampaign ? 'Lưu thay đổi' : 'Tạo chiến dịch'}
             </Button>
-          </Space>
+          </div>
         }
       >
         <Form form={form} layout="vertical">
@@ -623,8 +750,8 @@ export default function ZnsCampaignPage() {
           {selectedTemplateObj && (
             <div style={{ marginTop: -8, marginBottom: 16, background: '#f8fafc', padding: '12px 14px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <Text strong style={{ fontSize: 12, color: '#334155' }}>
-                  📋 Tham số yêu cầu bởi mẫu này:
+                <Text strong style={{ fontSize: 12, color: '#334155', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <FileTextOutlined style={{ color: '#2563eb' }} /> Tham số yêu cầu bởi mẫu này:
                 </Text>
                 <Button
                   type="link"
@@ -674,19 +801,19 @@ export default function ZnsCampaignPage() {
         }
         open={logDrawerOpen}
         onClose={() => setLogDrawerOpen(false)}
-        width={800}
+        width={isMobile ? '100vw' : 800}
       >
         {/* Stats mini */}
         {stats && (
-          <Row gutter={12} style={{ marginBottom: 16 }}>
+          <Row gutter={[10, 10]} style={{ marginBottom: 16 }}>
             {[
               { label: 'Tổng gửi', value: stats.total, color: '#2563eb' },
-              { label: '✅ Thành công', value: stats.sent, color: '#16a34a' },
-              { label: '❌ Thất bại', value: stats.failed, color: '#dc2626' },
-              { label: 'Tỷ lệ thành công', value: `${stats.success_rate || 0}%`, color: '#7c3aed' },
+              { label: 'Thành công', value: stats.sent, color: '#16a34a' },
+              { label: 'Thất bại', value: stats.failed, color: '#dc2626' },
+              { label: 'Tỷ lệ OK', value: `${stats.success_rate || 0}%`, color: '#7c3aed' },
             ].map((s, i) => (
-              <Col span={6} key={i}>
-                <Card size="small" bordered={false} style={{ background: '#f8fafc', textAlign: 'center' }}>
+              <Col xs={12} md={6} key={i}>
+                <Card size="small" bordered={false} style={{ background: '#f8fafc', textAlign: 'center', borderRadius: 10 }}>
                   <div style={{ fontSize: 20, fontWeight: 800, color: s.color }}>{s.value}</div>
                   <div style={{ fontSize: 11, color: '#64748b' }}>{s.label}</div>
                 </Card>
@@ -696,7 +823,7 @@ export default function ZnsCampaignPage() {
         )}
 
         {/* Filter */}
-        <Space wrap style={{ marginBottom: 12 }}>
+        <Space wrap style={{ marginBottom: 12, width: '100%' }}>
           <Text strong style={{ fontSize: 13 }}>Lọc:</Text>
           {['all', 'sent', 'failed', 'pending'].map(f => (
             <Button key={f} size="small"
@@ -714,20 +841,66 @@ export default function ZnsCampaignPage() {
             placeholder={['Từ ngày', 'Đến ngày']}
             format="DD/MM/YYYY"
             allowClear
+            style={{ width: isMobile ? '100%' : 'auto' }}
           />
           <Button size="small" icon={<ReloadOutlined />}
             onClick={() => fetchLogs(selectedCampaignForLog?.id, logFilter, logDateRange)} />
         </Space>
 
-        <Table
-          dataSource={logs}
-          columns={logColumns}
-          rowKey="id"
-          loading={logsLoading}
-          size="small"
-          pagination={{ pageSize: 50 }}
-          locale={{ emptyText: 'Chưa có lịch sử gửi' }}
-        />
+        {isMobile ? (
+          <List
+            split={false}
+            dataSource={logs}
+            loading={logsLoading}
+            pagination={{ pageSize: 20, size: 'small' }}
+            locale={{ emptyText: 'Chưa có lịch sử gửi' }}
+            renderItem={(row) => (
+              <List.Item
+                style={{
+                  padding: 12,
+                  marginBottom: 8,
+                  borderRadius: 12,
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  display: 'block',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                  <Text strong style={{ fontSize: 13.5 }}>{row.recipient_name || row.recipient_phone || '—'}</Text>
+                  <Badge
+                    status={STATUS_LOG_COLOR[row.status] || 'default'}
+                    text={<span style={{ fontSize: 12 }}>{STATUS_LOG_LABEL[row.status] || row.status}</span>}
+                  />
+                </div>
+                <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 4 }}>SĐT: {row.recipient_phone || '—'}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <Text type="secondary" style={{ fontSize: 11.5 }}>{fmt(row.sent_at)}</Text>
+                  {row.error_message && (
+                    <Button
+                      size="small" danger
+                      icon={<EyeOutlined />}
+                      onClick={() => { setErrorDetailRecord(row); setErrorModalOpen(true) }}
+                      style={{ borderRadius: 6 }}
+                    >
+                      Xem lỗi
+                    </Button>
+                  )}
+                </div>
+              </List.Item>
+            )}
+          />
+        ) : (
+          <Table
+            scroll={{ x: 'max-content' }}
+            dataSource={logs}
+            columns={logColumns}
+            rowKey="id"
+            loading={logsLoading}
+            size="small"
+            pagination={{ pageSize: 50 }}
+            locale={{ emptyText: 'Chưa có lịch sử gửi' }}
+          />
+        )}
       </Drawer>
 
       {/* ── Modal Test gửi ── */}
@@ -745,7 +918,7 @@ export default function ZnsCampaignPage() {
           type="info" showIcon style={{ marginBottom: 16 }}
         />
         <Input
-          prefix={<span>📱</span>}
+          prefix={<MobileOutlined style={{ color: '#64748b' }} />}
           placeholder="Nhập SĐT nhận test (VD: 0901234567)"
           value={testPhone}
           onChange={e => setTestPhone(e.target.value)}
@@ -755,11 +928,11 @@ export default function ZnsCampaignPage() {
 
       {/* ── Modal Chi tiết lỗi ── */}
       <Modal
-        title={<span style={{ color: '#dc2626' }}>❌ Chi tiết lỗi gửi ZNS</span>}
+        title={<Space style={{ color: '#dc2626' }}><CloseCircleOutlined /><span>Chi tiết lỗi gửi ZNS</span></Space>}
         open={errorModalOpen}
         onCancel={() => setErrorModalOpen(false)}
         footer={<Button onClick={() => setErrorModalOpen(false)}>Đóng</Button>}
-        width={520}
+        width={isMobile ? '96vw' : 520}
       >
         {errorDetailRecord && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -799,7 +972,7 @@ export default function ZnsCampaignPage() {
 }
 
 // ── Sub-component: Báo cáo tổng hợp ─────────────────────────────────────────
-function CampaignReport({ campaigns }) {
+function CampaignReport({ isMobile }) {
   const [reportData, setReportData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [dateRange, setDateRange] = useState([dayjs().subtract(30, 'day'), dayjs()])
@@ -832,36 +1005,44 @@ function CampaignReport({ campaigns }) {
   return (
     <div>
       {/* Filter date range */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-        <Text strong style={{ fontSize: 14 }}>📊 Tổng quan chiến dịch</Text>
-        <Space>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', flexWrap: 'wrap', gap: 10, marginBottom: isMobile ? 14 : 20 }}>
+        <Space size={6}>
+          <BarChartOutlined style={{ color: '#2563eb' }} />
+          <Text strong style={{ fontSize: 14 }}>Tổng quan chiến dịch</Text>
+        </Space>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: isMobile ? '100%' : 'auto' }}>
           <RangePicker
             value={dateRange}
             onChange={setDateRange}
             format="DD/MM/YYYY"
             placeholder={['Từ ngày', 'Đến ngày']}
+            style={{ flex: isMobile ? 1 : 'none', minWidth: 200 }}
             presets={[
               { label: '7 ngày qua', value: [dayjs().subtract(7, 'd'), dayjs()] },
               { label: '30 ngày qua', value: [dayjs().subtract(30, 'd'), dayjs()] },
               { label: 'Tháng này', value: [dayjs().startOf('month'), dayjs()] },
             ]}
           />
-          <Button icon={<ReloadOutlined />} onClick={fetchReport} loading={loading} size="small">Làm mới</Button>
-        </Space>
+          <Button icon={<ReloadOutlined />} onClick={fetchReport} loading={loading} size={isMobile ? 'middle' : 'small'}>Làm mới</Button>
+        </div>
       </div>
 
       {/* KPI Cards */}
-      <Row gutter={16} style={{ marginBottom: 28 }}>
+      <Row gutter={isMobile ? [10, 10] : 16} style={{ marginBottom: isMobile ? 16 : 28 }}>
         {[
-          { label: 'Tổng gửi', value: reportData.total_sent ?? 0, color: '#2563eb', bg: '#eff6ff', icon: '📤' },
-          { label: 'Thành công', value: reportData.total_success ?? 0, color: '#16a34a', bg: '#f0fdf4', icon: '✅' },
-          { label: 'Thất bại', value: reportData.total_failed ?? 0, color: '#dc2626', bg: '#fef2f2', icon: '❌' },
-          { label: 'Tỷ lệ thành công', value: `${reportData.success_rate ?? 0}%`, color: '#7c3aed', bg: '#f5f3ff', icon: '📈' },
+          { label: 'Tổng gửi', value: reportData.total_sent ?? 0, color: '#2563eb', bg: '#eff6ff', icon: <SendOutlined /> },
+          { label: 'Thành công', value: reportData.total_success ?? 0, color: '#16a34a', bg: '#f0fdf4', icon: <CheckCircleOutlined /> },
+          { label: 'Thất bại', value: reportData.total_failed ?? 0, color: '#dc2626', bg: '#fef2f2', icon: <CloseCircleOutlined /> },
+          { label: 'Tỷ lệ thành công', value: `${reportData.success_rate ?? 0}%`, color: '#7c3aed', bg: '#f5f3ff', icon: <RiseOutlined /> },
         ].map((s, i) => (
-          <Col span={6} key={i}>
-            <Card bordered={false} style={{ background: s.bg, borderRadius: 14, textAlign: 'center', border: `1px solid ${s.color}22` }}>
-              <div style={{ fontSize: 26, marginBottom: 2 }}>{s.icon}</div>
-              <div style={{ fontSize: 30, fontWeight: 800, color: s.color, lineHeight: 1.1 }}>{s.value}</div>
+          <Col xs={12} md={6} key={i}>
+            <Card
+              bordered={false}
+              style={{ background: s.bg, borderRadius: 14, textAlign: 'center', border: `1px solid ${s.color}22` }}
+              styles={{ body: { padding: isMobile ? '12px 10px' : undefined } }}
+            >
+              <div style={{ fontSize: isMobile ? 20 : 24, marginBottom: 4, color: s.color }}>{s.icon}</div>
+              <div style={{ fontSize: isMobile ? 22 : 30, fontWeight: 800, color: s.color, lineHeight: 1.1 }}>{s.value}</div>
               <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>{s.label}</div>
             </Card>
           </Col>
@@ -872,7 +1053,7 @@ function CampaignReport({ campaigns }) {
       {chartData.length > 0 && (
         <Card
           bordered={false}
-          style={{ marginBottom: 24, borderRadius: 12, background: '#fafafa' }}
+          style={{ marginBottom: isMobile ? 14 : 24, borderRadius: 12, background: '#fafafa' }}
           title={
             <span style={{ fontSize: 13, fontWeight: 700 }}>
               <BarChartOutlined style={{ marginRight: 6, color: '#2563eb' }} />
@@ -880,11 +1061,11 @@ function CampaignReport({ campaigns }) {
             </span>
           }
         >
-          <ResponsiveContainer width="100%" height={260}>
+          <ResponsiveContainer width="100%" height={isMobile ? 220 : 260}>
             <BarChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} allowDecimals={false} />
+              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+              <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
               <RTooltip
                 contentStyle={{ borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13 }}
               />
@@ -900,74 +1081,114 @@ function CampaignReport({ campaigns }) {
       <Card
         bordered={false}
         style={{ borderRadius: 12 }}
-        title={<span style={{ fontSize: 13, fontWeight: 700 }}>📋 Chi tiết theo chiến dịch</span>}
+        title={<Space size={6}><FileTextOutlined style={{ color: '#2563eb' }} /><span style={{ fontSize: 13, fontWeight: 700 }}>Chi tiết theo chiến dịch</span></Space>}
       >
-        <Table
-          dataSource={byCampaign}
-          rowKey="id"
-          size="small"
-          pagination={false}
-          columns={[
-            {
-              title: 'Chiến dịch',
-              dataIndex: 'name',
-              render: (name, row) => (
-                <Space>
-                  <span>{CAMPAIGN_TYPES[row.campaign_type]?.icon}</span>
-                  <span style={{ fontWeight: 600 }}>{name}</span>
-                </Space>
-              ),
-            },
-            {
-              title: 'Loại',
-              dataIndex: 'campaign_type',
-              width: 160,
-              render: (t) => {
-                const cfg = CAMPAIGN_TYPES[t]
-                return <Tag color={cfg?.color} style={{ borderColor: cfg?.color }}>{cfg?.label}</Tag>
-              },
-            },
-            {
-              title: 'Tổng gửi',
-              dataIndex: 'total',
-              width: 90,
-              render: v => <b style={{ fontSize: 14 }}>{v ?? 0}</b>,
-            },
-            {
-              title: '✅ OK',
-              dataIndex: 'sent',
-              width: 80,
-              render: v => <span style={{ color: '#16a34a', fontWeight: 700 }}>{v ?? 0}</span>,
-            },
-            {
-              title: '❌ Fail',
-              dataIndex: 'failed',
-              width: 80,
-              render: v => <span style={{ color: '#dc2626', fontWeight: 700 }}>{v ?? 0}</span>,
-            },
-            {
-              title: 'Tỷ lệ thành công',
-              dataIndex: 'success_rate',
-              width: 160,
-              render: (v) => {
-                const pct = v ?? 0
-                const color = pct >= 90 ? '#16a34a' : pct >= 70 ? '#d97706' : '#dc2626'
-                return (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Progress
-                      percent={pct}
-                      size="small"
-                      strokeColor={color}
-                      showInfo={false}
-                      style={{ flex: 1, minWidth: 60 }}
-                    />
-                    <span style={{ color, fontWeight: 700, minWidth: 38 }}>{pct}%</span>
+        {isMobile ? (
+          <List
+            split={false}
+            dataSource={byCampaign}
+            pagination={false}
+            renderItem={(row) => {
+              const cfg = CAMPAIGN_TYPES[row.campaign_type]
+              const pct = row.success_rate ?? 0
+              const pctColor = pct >= 90 ? '#16a34a' : pct >= 70 ? '#d97706' : '#dc2626'
+              return (
+                <List.Item
+                  style={{
+                    padding: 12,
+                    marginBottom: 8,
+                    borderRadius: 12,
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    display: 'block',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <Text strong style={{ fontSize: 14 }}>{row.name}</Text>
+                    {cfg && <Tag color={cfg.color} style={{ margin: 0, borderRadius: 6 }}>{cfg.label}</Tag>}
                   </div>
-                )
+                  <div style={{ display: 'flex', gap: 12, fontSize: 12.5, marginBottom: 8 }}>
+                    <span>Tổng: <b>{row.total ?? 0}</b></span>
+                    <span style={{ color: '#16a34a' }}>OK: <b>{row.sent ?? 0}</b></span>
+                    <span style={{ color: '#dc2626' }}>Fail: <b>{row.failed ?? 0}</b></span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Progress percent={pct} size="small" strokeColor={pctColor} showInfo={false} style={{ flex: 1 }} />
+                    <span style={{ color: pctColor, fontWeight: 700, fontSize: 12.5 }}>{pct}%</span>
+                  </div>
+                </List.Item>
+              )
+            }}
+          />
+        ) : (
+          <Table
+            scroll={{ x: 'max-content' }}
+            dataSource={byCampaign}
+            rowKey="id"
+            size="small"
+            pagination={false}
+            columns={[
+              {
+                title: 'Chiến dịch',
+                dataIndex: 'name',
+                render: (name, row) => (
+                  <Space>
+                    <span>{CAMPAIGN_TYPES[row.campaign_type]?.icon}</span>
+                    <span style={{ fontWeight: 600 }}>{name}</span>
+                  </Space>
+                ),
               },
-            },
-          ]}
-        />
+              {
+                title: 'Loại',
+                dataIndex: 'campaign_type',
+                width: 160,
+                render: (t) => {
+                  const cfg = CAMPAIGN_TYPES[t]
+                  return <Tag color={cfg?.color} style={{ borderColor: cfg?.color }}>{cfg?.label}</Tag>
+                },
+              },
+              {
+                title: 'Tổng gửi',
+                dataIndex: 'total',
+                width: 90,
+                render: v => <b style={{ fontSize: 14 }}>{v ?? 0}</b>,
+              },
+              {
+                title: 'OK',
+                dataIndex: 'sent',
+                width: 80,
+                render: v => <span style={{ color: '#16a34a', fontWeight: 700 }}>{v ?? 0}</span>,
+              },
+              {
+                title: 'Fail',
+                dataIndex: 'failed',
+                width: 80,
+                render: v => <span style={{ color: '#dc2626', fontWeight: 700 }}>{v ?? 0}</span>,
+              },
+              {
+                title: 'Tỷ lệ thành công',
+                dataIndex: 'success_rate',
+                width: 160,
+                render: (v) => {
+                  const pct = v ?? 0
+                  const color = pct >= 90 ? '#16a34a' : pct >= 70 ? '#d97706' : '#dc2626'
+                  return (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Progress
+                        percent={pct}
+                        size="small"
+                        strokeColor={color}
+                        showInfo={false}
+                        style={{ flex: 1, minWidth: 60 }}
+                      />
+                      <span style={{ color, fontWeight: 700, minWidth: 38 }}>{pct}%</span>
+                    </div>
+                  )
+                },
+              },
+            ]}
+          />
+        )}
       </Card>
     </div>
   )
