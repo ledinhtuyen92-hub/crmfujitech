@@ -114,7 +114,9 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
   const location = useLocation()
   const { token } = theme.useToken()
   const screens = useBreakpoint()
-  const isMobile = screens.lg === false
+  const isMobile = screens.lg !== undefined
+    ? screens.lg === false
+    : (typeof window !== 'undefined' ? window.innerWidth < 992 : false)
   const iosTopSafePadding = 'env(safe-area-inset-top, 0px)'
   const [drawerVisible, setDrawerVisible] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
@@ -138,6 +140,33 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
   const [notifVisible, setNotifVisible] = useState(false)
   const [pushModalOpen, setPushModalOpen] = useState(false)
   const [pushStatus, setPushStatus] = useState(null)
+
+  React.useEffect(() => {
+    const themeMeta = document.querySelector('meta[name="theme-color"]')
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isDarkMode ? '#0f172a' : '#ffffff')
+    }
+  }, [isDarkMode])
+
+  React.useEffect(() => {
+    if (!isMobile || typeof window === 'undefined') return
+    const resetWindowOffset = () => {
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0)
+      }
+    }
+    resetWindowOffset()
+    const rafId = window.requestAnimationFrame(resetWindowOffset)
+    const t1 = window.setTimeout(resetWindowOffset, 150)
+    const t2 = window.setTimeout(resetWindowOffset, 400)
+    window.addEventListener('pageshow', resetWindowOffset)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
+      window.removeEventListener('pageshow', resetWindowOffset)
+    }
+  }, [isMobile])
 
   React.useEffect(() => {
     if (!user) return
@@ -715,12 +744,10 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             background: isEffectiveHeaderCollapsed
               ? token.colorBgLayout
               : isMobile
-                ? (isDarkMode ? '#0f172a' : 'rgba(255, 255, 255, 0.96)')
+                ? (isDarkMode ? '#0f172a' : '#ffffff')
                 : (isDarkMode
                   ? '#1e293b'
                   : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)'),
-            backdropFilter: isMobile ? 'blur(12px)' : 'none',
-            WebkitBackdropFilter: isMobile ? 'blur(12px)' : 'none',
             borderBottom: isMobile
               ? (isDarkMode ? '1px solid rgba(255, 255, 255, 0.08)' : '1px solid #e2e8f0')
               : 'none',
@@ -749,7 +776,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
               zIndex: 10,
               flexShrink: 0,
               overflow: 'hidden',
-              transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+              transition: isMobile ? 'none' : 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
               opacity: isEffectiveHeaderCollapsed ? 0 : 1,
               visibility: isEffectiveHeaderCollapsed ? 'hidden' : 'visible',
             }}
