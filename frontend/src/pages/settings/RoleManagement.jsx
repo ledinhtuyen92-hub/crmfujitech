@@ -248,85 +248,127 @@ export default function RoleManagement() {
     <div id="role-management-page">
       {contextHolder}
 
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          marginBottom: 28,
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <div>
-          <Title level={2} style={{ margin: 0 }}>
-            Vai trò & Phân quyền
-          </Title>
-          <Text type="secondary">
+      {isMobile ? (
+        <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Text type="secondary" style={{ fontSize: 13, lineHeight: 1.45 }}>
             Quản lý các chức danh trong công ty và quyền hạn tương ứng
           </Text>
+          {canManageRoles && (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              size="large"
+              block
+              onClick={() => openModal()}
+              style={{ background: '#1649c9', borderRadius: 10, height: 42, fontWeight: 600 }}
+              id="btn-add-role"
+            >
+              Tạo vai trò mới
+            </Button>
+          )}
         </div>
-        {canManageRoles && (
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            size="large"
-            onClick={() => openModal()}
-            style={{ background: '#1649c9' }}
-            id="btn-add-role"
-          >
-            Tạo vai trò mới
-          </Button>
-        )}
-      </div>
+      ) : (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            marginBottom: 28,
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <div>
+            <Title level={2} style={{ margin: 0 }}>
+              Vai trò & Phân quyền
+            </Title>
+            <Text type="secondary">
+              Quản lý các chức danh trong công ty và quyền hạn tương ứng
+            </Text>
+          </div>
+          {canManageRoles && (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              size="large"
+              onClick={() => openModal()}
+              style={{ background: '#1649c9' }}
+              id="btn-add-role"
+            >
+              Tạo vai trò mới
+            </Button>
+          )}
+        </div>
+      )}
 
-      <Card style={{ borderRadius: 12, boxShadow: '0 2px 12px rgba(15,23,42,0.08)' }}>
-        {isMobile ? (
-          <List
-            dataSource={roles}
-            loading={loading}
-            pagination={{ pageSize: 25, size: 'small' }}
-            renderItem={(record) => {
-              const mods = [...new Set((record.permission_details || []).map((p) => p.module))]
-              return (
-                <List.Item style={{ padding: '16px', borderBottom: '1px solid #f0f0f0', display: 'block', background: '#fff' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 16, color: token.colorText }}>{record.name}</div>
-                      {record.description && <Text type="secondary" style={{ fontSize: 13 }}>{record.description}</Text>}
-                    </div>
-                    <Tag color="purple" icon={<TeamOutlined />}>{record.user_count ?? 0} người</Tag>
+      {isMobile ? (
+        <List
+          split={false}
+          dataSource={roles}
+          loading={loading}
+          pagination={{ pageSize: 25, size: 'small' }}
+          renderItem={(record) => {
+            const mods = [...new Set((record.permission_details || []).map((p) => p.module))]
+            return (
+              <List.Item
+                style={{
+                  padding: 14,
+                  marginBottom: 10,
+                  borderRadius: 14,
+                  background: '#fff',
+                  border: '1px solid #eef2f6',
+                  boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+                  display: 'block',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 15.5, color: token.colorText, wordBreak: 'break-word' }}>{record.name}</div>
+                    {record.description && (
+                      <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginTop: 2, wordBreak: 'break-word' }}>
+                        {record.description}
+                      </Text>
+                    )}
                   </div>
-                  
-                  <div style={{ marginBottom: 12 }}>
-                    <Tag color="blue" icon={<KeyOutlined />}>{record.permission_details?.length ?? 0} quyền</Tag>
-                  </div>
+                </div>
 
-                  <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8, marginBottom: 12 }}>
-                    <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 6 }}>Modules được truy cập:</Text>
-                    <Space size={4} wrap>
-                      {mods.map((m) => (
-                        <Tag key={m} color="geekblue" style={{ fontSize: 11, margin: 0 }}>
-                          {moduleLabels[m] || m}
-                        </Tag>
-                      ))}
-                      {mods.length === 0 && <Text type="secondary" style={{ fontSize: 12 }}>Chưa có quyền nào</Text>}
-                    </Space>
-                  </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                  <Tag color="blue" icon={<KeyOutlined />} style={{ margin: 0, borderRadius: 6 }}>
+                    {record.permission_details?.length ?? 0} quyền
+                  </Tag>
+                  <Tag color="purple" icon={<TeamOutlined />} style={{ margin: 0, borderRadius: 6 }}>
+                    {record.user_count ?? 0} người
+                  </Tag>
+                </div>
 
-                  {canManageRoles && (
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px dashed #f0f0f0', paddingTop: 12 }}>
-                      <Space size="small">
-                        <Button type="text" icon={<EditOutlined style={{ color: '#1677ff' }}/>} onClick={() => openModal(record)} />
-                        <Button type="text" danger icon={<DeleteOutlined />} onClick={() => handleDelete(record)} />
-                      </Space>
-                    </div>
-                  )}
-                </List.Item>
-              )
-            }}
-          />
-        ) : (
+                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: 10, border: '1px solid #f1f5f9', marginBottom: canManageRoles ? 12 : 0 }}>
+                  <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 6 }}>Modules được truy cập:</Text>
+                  <Space size={4} wrap>
+                    {mods.map((m) => (
+                      <Tag key={m} color="geekblue" style={{ fontSize: 11, margin: 0, borderRadius: 6 }}>
+                        {moduleLabels[m] || m}
+                      </Tag>
+                    ))}
+                    {mods.length === 0 && <Text type="secondary" style={{ fontSize: 12 }}>Chưa có quyền nào</Text>}
+                  </Space>
+                </div>
+
+                {canManageRoles && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px dashed #e2e8f0', paddingTop: 10, gap: 8 }}>
+                    <Button size="small" icon={<EditOutlined />} onClick={() => openModal(record)} style={{ borderRadius: 8 }}>
+                      Sửa
+                    </Button>
+                    <Button size="small" danger icon={<DeleteOutlined />} onClick={() => handleDelete(record)} style={{ borderRadius: 8 }}>
+                      Xóa
+                    </Button>
+                  </div>
+                )}
+              </List.Item>
+            )
+          }}
+        />
+      ) : (
+        <Card style={{ borderRadius: 12, boxShadow: '0 2px 12px rgba(15,23,42,0.08)' }}>
           <Table scroll={{ x: 'max-content' }}
             id="role-table"
             columns={columns}
@@ -335,8 +377,8 @@ export default function RoleManagement() {
             loading={loading}
             pagination={{ pageSize: 25 }}
           />
-        )}
-      </Card>
+        </Card>
+      )}
 
       {/* ── Modal Tạo / Sửa ────────────────────────────────────── */}
       <Modal
@@ -350,7 +392,7 @@ export default function RoleManagement() {
         onCancel={() => setModalOpen(false)}
         footer={null}
         destroyOnClose
-        width={680}
+        width={isMobile ? '96vw' : 680}
         styles={{ body: { maxHeight: '75vh', overflowY: 'auto' } }}
       >
         <Form
@@ -404,7 +446,7 @@ export default function RoleManagement() {
                       border: `1px solid ${token.colorBorderSecondary}`,
                     }}
                     title={
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <Text strong style={{ fontSize: 13 }}>
                           {moduleLabels[module] || module}
                         </Text>
@@ -439,7 +481,7 @@ export default function RoleManagement() {
                         </Text>
                       </div>
                     )}
-                    <Row gutter={[0, 6]}>
+                    <Row gutter={[0, isMobile ? 10 : 6]}>
                       {perms.map((p) => (
                         <Col xs={24} md={12} key={p.id}>
                           <Checkbox value={p.id}>
@@ -455,8 +497,10 @@ export default function RoleManagement() {
           </Form.Item>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
-            <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-            <Button type="primary" htmlType="submit" style={{ background: '#1649c9' }}>
+            <Button onClick={() => setModalOpen(false)} style={{ flex: isMobile ? 1 : 'none', height: isMobile ? 40 : undefined, borderRadius: 8 }}>
+              Hủy
+            </Button>
+            <Button type="primary" htmlType="submit" style={{ background: '#1649c9', flex: isMobile ? 1 : 'none', height: isMobile ? 40 : undefined, borderRadius: 8 }}>
               {editingRole ? 'Lưu thay đổi' : 'Tạo vai trò'}
             </Button>
           </div>

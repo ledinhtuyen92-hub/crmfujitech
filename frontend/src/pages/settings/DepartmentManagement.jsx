@@ -218,76 +218,119 @@ export default function DepartmentManagement() {
     <div id="department-management-page">
       {contextHolder}
 
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          marginBottom: 28,
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <div>
-          <Title level={isMobile ? 3 : 2} style={{ margin: 0 }}>
-            Quản lý Phòng ban
-          </Title>
-          <Text type="secondary">
+      {isMobile ? (
+        <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Text type="secondary" style={{ fontSize: 13, lineHeight: 1.45 }}>
             Thiết lập phòng ban và quản lý nhân sự theo từng bộ phận
           </Text>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            size="large"
+            block
+            onClick={() => openModal()}
+            style={{ background: '#1649c9', borderRadius: 10, height: 42, fontWeight: 600 }}
+          >
+            Thêm phòng ban
+          </Button>
         </div>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          size="large"
-          onClick={() => openModal()}
-          style={{ background: '#1649c9' }}
+      ) : (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            marginBottom: 28,
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
         >
-          Thêm phòng ban
-        </Button>
-      </div>
+          <div>
+            <Title level={2} style={{ margin: 0 }}>
+              Quản lý Phòng ban
+            </Title>
+            <Text type="secondary">
+              Thiết lập phòng ban và quản lý nhân sự theo từng bộ phận
+            </Text>
+          </div>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            size="large"
+            onClick={() => openModal()}
+            style={{ background: '#1649c9' }}
+          >
+            Thêm phòng ban
+          </Button>
+        </div>
+      )}
 
-      <Card style={{ borderRadius: 12, boxShadow: '0 2px 12px rgba(15,23,42,0.08)' }}>
-        {isMobile ? (
-          <List
-            dataSource={departments}
-            loading={loading}
-            pagination={{ pageSize: 25, size: 'small' }}
-            renderItem={(record) => (
-              <List.Item style={{ padding: '16px', borderBottom: '1px solid #f0f0f0', display: 'block', background: '#fff' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 16, color: token.colorText }}>{record.name}</div>
-                    {record.description && <Text type="secondary" style={{ fontSize: 13 }}>{record.description}</Text>}
-                  </div>
-                  <Tag color="purple" icon={<TeamOutlined />}>{record.user_count ?? 0} người</Tag>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12, background: '#f8fafc', padding: 12, borderRadius: 8 }}>
-                  <div>
-                    <Text type="secondary" style={{ fontSize: 13 }}>Trưởng phòng:</Text>{' '}
-                    <Text strong style={{ color: record.manager_name ? token.colorPrimary : token.colorTextDisabled, fontSize: 13 }}>
-                      {record.manager_name || 'Chưa phân công'}
+      {isMobile ? (
+        <List
+          split={false}
+          dataSource={departments}
+          loading={loading}
+          pagination={{ pageSize: 25, size: 'small' }}
+          renderItem={(record) => (
+            <List.Item
+              style={{
+                padding: 14,
+                marginBottom: 10,
+                borderRadius: 14,
+                background: '#fff',
+                border: '1px solid #eef2f6',
+                boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+                display: 'block',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 15.5, color: token.colorText, wordBreak: 'break-word' }}>{record.name}</div>
+                  {record.description && (
+                    <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginTop: 2, wordBreak: 'break-word' }}>
+                      {record.description}
                     </Text>
-                  </div>
-                  <div>
-                    <Text type="secondary" style={{ fontSize: 13 }}>Nhận khách tự động:</Text>{' '}
-                    {record.is_auto_assign_target ? <Tag color="blue" style={{ margin: 0 }}>Có</Tag> : <Text type="secondary" style={{ fontSize: 13 }}>Không</Text>}
-                  </div>
-                  <div>
-                    <Text type="secondary" style={{ fontSize: 13 }}>Thống kê Doanh số:</Text>{' '}
-                    {record.is_sales_department ? <Tag color="green" style={{ margin: 0 }}>Có</Tag> : <Text type="secondary" style={{ fontSize: 13 }}>Không</Text>}
-                  </div>
+                  )}
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px dashed #f0f0f0', paddingTop: 12 }}>
-                  <Space size="small">
-                    <Button type="text" icon={<EditOutlined style={{ color: '#1677ff' }}/>} onClick={() => openModal(record)} />
-                    <Button type="text" danger icon={<DeleteOutlined />} onClick={() => { if (!checkMaintenance()) { setDeletingDepartment(record); setDeleteConfirmText(''); } }} />
-                  </Space>
+                <Tag color="purple" icon={<TeamOutlined />} style={{ margin: 0, borderRadius: 6, flexShrink: 0 }}>
+                  {record.user_count ?? 0} người
+                </Tag>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12, background: '#f8fafc', padding: '10px 12px', borderRadius: 10, border: '1px solid #f1f5f9' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <Text type="secondary" style={{ fontSize: 12.5 }}>Trưởng phòng:</Text>
+                  <Text strong style={{ color: record.manager_name ? token.colorPrimary : token.colorTextDisabled, fontSize: 13 }}>
+                    {record.manager_name || 'Chưa phân công'}
+                  </Text>
                 </div>
-              </List.Item>
-            )}
-          />
-        ) : (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <Text type="secondary" style={{ fontSize: 12.5 }}>Nhận khách tự động:</Text>
+                  {record.is_auto_assign_target ? <Tag color="blue" style={{ margin: 0, borderRadius: 6 }}>Có</Tag> : <Text type="secondary" style={{ fontSize: 12.5 }}>Không</Text>}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <Text type="secondary" style={{ fontSize: 12.5 }}>Thống kê Doanh số:</Text>
+                  {record.is_sales_department ? <Tag color="green" style={{ margin: 0, borderRadius: 6 }}>Có</Tag> : <Text type="secondary" style={{ fontSize: 12.5 }}>Không</Text>}
+                </div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px dashed #e2e8f0', paddingTop: 10, gap: 8 }}>
+                <Button size="small" icon={<EditOutlined />} onClick={() => openModal(record)} style={{ borderRadius: 8 }}>
+                  Sửa
+                </Button>
+                <Button
+                  size="small"
+                  danger
+                  icon={<DeleteOutlined />}
+                  onClick={() => { if (!checkMaintenance()) { setDeletingDepartment(record); setDeleteConfirmText(''); } }}
+                  style={{ borderRadius: 8 }}
+                >
+                  Xóa
+                </Button>
+              </div>
+            </List.Item>
+          )}
+        />
+      ) : (
+        <Card style={{ borderRadius: 12, boxShadow: '0 2px 12px rgba(15,23,42,0.08)' }}>
           <Table scroll={{ x: 'max-content' }}
             id="department-table"
             columns={columns}
@@ -296,8 +339,8 @@ export default function DepartmentManagement() {
             loading={loading}
             pagination={{ pageSize: 25 }}
           />
-        )}
-      </Card>
+        </Card>
+      )}
 
       {/* ── Modal Tạo / Sửa ────────────────────────────────────── */}
       <Modal
@@ -425,9 +468,11 @@ export default function DepartmentManagement() {
             </Form.Item>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 24 }}>
-            <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-            <Button type="primary" htmlType="submit" style={{ background: '#1649c9' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
+            <Button onClick={() => setModalOpen(false)} style={{ flex: isMobile ? 1 : 'none', height: isMobile ? 40 : undefined, borderRadius: 8 }}>
+              Hủy
+            </Button>
+            <Button type="primary" htmlType="submit" style={{ background: '#1649c9', flex: isMobile ? 1 : 'none', height: isMobile ? 40 : undefined, borderRadius: 8 }}>
               {editingDepartment ? 'Lưu thay đổi' : 'Tạo phòng ban'}
             </Button>
           </div>

@@ -2,12 +2,15 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   BankOutlined,
+  BulbOutlined,
   CheckCircleOutlined,
+  ColumnWidthOutlined,
   EyeOutlined,
   FileTextOutlined,
   SaveOutlined,
   SettingOutlined,
   TagOutlined,
+  ThunderboltOutlined,
   UploadOutlined,
   UserOutlined,
   SafetyCertificateOutlined,
@@ -286,38 +289,139 @@ export default function CompanyGeneralSettings() {
     templates.find((t) => t.is_default)?.id ||
     null
 
+  const renderMediaUploader = (label, existingUrl, altText, file, setFile, btnText, emptyText) => {
+    const uploadNode = (
+      <Upload
+        fileList={file ? [{ uid: '-1', name: file.name, status: 'done' }] : []}
+        beforeUpload={(nextFile) => { setFile(nextFile); return false }}
+        maxCount={1}
+        accept="image/*"
+        showUploadList={true}
+        onRemove={() => setFile(null)}
+      >
+        <Button size={isMobile ? 'middle' : 'small'} icon={<UploadOutlined />} style={{ borderRadius: 8 }}>
+          {btnText}
+        </Button>
+      </Upload>
+    )
+
+    if (isMobile) {
+      return (
+        <Col xs={24} key={altText}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              padding: 10,
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: 12,
+              textAlign: 'left',
+            }}
+          >
+            {existingUrl ? (
+              <img
+                src={getSafeMediaUrl(existingUrl)}
+                alt={altText}
+                style={{
+                  width: 64,
+                  height: 52,
+                  objectFit: 'contain',
+                  background: '#fff',
+                  border: '1px solid #e2e8f0',
+                  padding: 4,
+                  borderRadius: 8,
+                  flexShrink: 0,
+                }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: 64,
+                  height: 52,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: '#fff',
+                  border: '1px dashed #cbd5e1',
+                  borderRadius: 8,
+                  flexShrink: 0,
+                  textAlign: 'center',
+                  padding: 4,
+                }}
+              >
+                <Text type="secondary" style={{ fontSize: 10, lineHeight: 1.2 }}>{emptyText}</Text>
+              </div>
+            )}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Text strong style={{ display: 'block', marginBottom: 6, fontSize: 13 }}>{label}</Text>
+              {uploadNode}
+            </div>
+          </div>
+        </Col>
+      )
+    }
+
+    return (
+      <Col xs={24} sm={8} style={{ textAlign: 'center', marginBottom: 16 }} key={altText}>
+        <Text strong style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>{label}</Text>
+        {existingUrl ? (
+          <img
+            src={getSafeMediaUrl(existingUrl)}
+            alt={altText}
+            style={{ display: 'block', margin: '0 auto', maxHeight: 70, maxWidth: '100%', objectFit: 'contain', marginBottom: 8, border: '1px solid #e2e8f0', padding: 4, borderRadius: 6 }}
+          />
+        ) : (
+          <div style={{ padding: 12, background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 8, marginBottom: 8 }}>
+            <Text type="secondary" style={{ fontSize: 11 }}>{emptyText}</Text>
+          </div>
+        )}
+        {uploadNode}
+      </Col>
+    )
+  }
+
   return (
     <div style={{ width: '100%', minWidth: 0 }}>
       {contextHolder}
 
-      <div style={{ marginBottom: isMobile ? 16 : 24 }}>
-        <Title level={2} style={{ margin: 0 }}>
-          <SettingOutlined style={{ marginRight: 12, color: token.colorPrimary }} />
-          Cài đặt chung & Mẫu Báo Giá
-        </Title>
-        <Text type="secondary">
-          Cấu hình quy tắc nghiệp vụ, tiền tố đơn hàng và lựa chọn Mẫu báo giá hiển thị khi in ấn cho doanh nghiệp
-        </Text>
-      </div>
+      {isMobile ? (
+        <div style={{ marginBottom: 12, padding: '0 2px' }}>
+          <Text type="secondary" style={{ fontSize: 13, lineHeight: 1.45, display: 'block' }}>
+            Cấu hình thông tin công ty, quy tắc chứng từ và lựa chọn Mẫu báo giá áp dụng khi in ấn
+          </Text>
+        </div>
+      ) : (
+        <div style={{ marginBottom: 24 }}>
+          <Title level={2} style={{ margin: 0 }}>
+            <SettingOutlined style={{ marginRight: 12, color: token.colorPrimary }} />
+            Cài đặt chung & Mẫu Báo Giá
+          </Title>
+          <Text type="secondary">
+            Cấu hình quy tắc nghiệp vụ, tiền tố đơn hàng và lựa chọn Mẫu báo giá hiển thị khi in ấn cho doanh nghiệp
+          </Text>
+        </div>
+      )}
 
       {/* ── Section 0: Company Info & Logo ──────────────────────────────── */}
       <Card
         title={
           <Space>
             <BankOutlined style={{ color: '#16a34a' }} />
-            <Text strong>Thông Tin Tài Khoản Công Ty & Logo Báo Giá</Text>
+            <Text strong>Thông Tin Tài Khoản Công Ty & Logo</Text>
           </Space>
         }
-        style={{ marginBottom: 32, borderRadius: 10, borderTop: '3px solid #16a34a' }}
+        style={{ marginBottom: isMobile ? 14 : 32, borderRadius: isMobile ? 14 : 10, borderTop: '3px solid #16a34a' }}
       >
         <Form
           form={companyForm}
           layout="vertical"
           onFinish={handleSaveCompany}
         >
-          <Row gutter={24}>
+          <Row gutter={isMobile ? [12, 12] : 24}>
             <Col xs={24} md={12}>
-              <Row gutter={16}>
+              <Row gutter={isMobile ? 12 : 16}>
                 <Col xs={24} md={24}>
                   <Form.Item
                     name="name"
@@ -354,86 +458,21 @@ export default function CompanyGeneralSettings() {
                 </Col>
               </Row>
             </Col>
-            <Col xs={24} md={12} style={{ borderLeft: '1px solid #f0f0f0', paddingLeft: 24 }}>
-              <Row gutter={16}>
-                {/* Logo */}
-                <Col xs={24} sm={8} style={{ textAlign: 'center', marginBottom: 16 }}>
-                  <Text strong style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>Logo Công Ty</Text>
-                  {companyInfo?.logo ? (
-                    <img
-                      src={getSafeMediaUrl(companyInfo.logo)}
-                      alt="Logo"
-                      style={{ display: 'block', margin: '0 auto', maxHeight: 70, maxWidth: '100%', objectFit: 'contain', marginBottom: 8, border: '1px solid #e2e8f0', padding: 4, borderRadius: 6 }}
-                    />
-                  ) : (
-                    <div style={{ padding: 12, background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 8, marginBottom: 8 }}>
-                      <Text type="secondary" style={{ fontSize: 11 }}>Chưa có logo</Text>
-                    </div>
-                  )}
-                  <Upload
-                    fileList={logoFile ? [{ uid: '-1', name: logoFile.name, status: 'done' }] : []}
-                    beforeUpload={(file) => { setLogoFile(file); return false }}
-                    maxCount={1}
-                    accept="image/*"
-                    showUploadList={true}
-                    onRemove={() => setLogoFile(null)}
-                  >
-                    <Button size="small" icon={<UploadOutlined />}>Chọn Logo</Button>
-                  </Upload>
-                </Col>
-                {/* Con dấu */}
-                <Col xs={24} sm={8} style={{ textAlign: 'center', marginBottom: 16 }}>
-                  <Text strong style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>Con Dấu Công Ty</Text>
-                  {companyInfo?.stamp_image ? (
-                    <img
-                      src={getSafeMediaUrl(companyInfo.stamp_image)}
-                      alt="Stamp"
-                      style={{ display: 'block', margin: '0 auto', maxHeight: 70, maxWidth: '100%', objectFit: 'contain', marginBottom: 8, border: '1px solid #e2e8f0', padding: 4, borderRadius: 6 }}
-                    />
-                  ) : (
-                    <div style={{ padding: 12, background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 8, marginBottom: 8 }}>
-                      <Text type="secondary" style={{ fontSize: 11 }}>Chưa tải dấu</Text>
-                    </div>
-                  )}
-                  <Upload
-                    fileList={stampFile ? [{ uid: '-1', name: stampFile.name, status: 'done' }] : []}
-                    beforeUpload={(file) => { setStampFile(file); return false }}
-                    maxCount={1}
-                    accept="image/*"
-                    showUploadList={true}
-                    onRemove={() => setStampFile(null)}
-                  >
-                    <Button size="small" icon={<UploadOutlined />}>Chọn Con Dấu</Button>
-                  </Upload>
-                </Col>
-                {/* Chữ ký */}
-                <Col xs={24} sm={8} style={{ textAlign: 'center', marginBottom: 16 }}>
-                  <Text strong style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>Chữ Ký Giám Đốc</Text>
-                  {companyInfo?.director_signature ? (
-                    <img
-                      src={getSafeMediaUrl(companyInfo.director_signature)}
-                      alt="Signature"
-                      style={{ display: 'block', margin: '0 auto', maxHeight: 70, maxWidth: '100%', objectFit: 'contain', marginBottom: 8, border: '1px solid #e2e8f0', padding: 4, borderRadius: 6 }}
-                    />
-                  ) : (
-                    <div style={{ padding: 12, background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 8, marginBottom: 8 }}>
-                      <Text type="secondary" style={{ fontSize: 11 }}>Chưa có chữ ký</Text>
-                    </div>
-                  )}
-                  <Upload
-                    fileList={signatureFile ? [{ uid: '-1', name: signatureFile.name, status: 'done' }] : []}
-                    beforeUpload={(file) => { setSignatureFile(file); return false }}
-                    maxCount={1}
-                    accept="image/*"
-                    showUploadList={true}
-                    onRemove={() => setSignatureFile(null)}
-                  >
-                    <Button size="small" icon={<UploadOutlined />}>Chọn Chữ Ký</Button>
-                  </Upload>
-                </Col>
+            <Col
+              xs={24}
+              md={12}
+              style={isMobile
+                ? { borderTop: '1px solid #f0f0f0', paddingTop: 14, marginTop: 2 }
+                : { borderLeft: '1px solid #f0f0f0', paddingLeft: 24 }}
+            >
+              <Row gutter={isMobile ? [10, 10] : 16}>
+                {renderMediaUploader('Logo Công Ty', companyInfo?.logo, 'Logo', logoFile, setLogoFile, 'Chọn Logo', 'Chưa có logo')}
+                {renderMediaUploader('Con Dấu Công Ty', companyInfo?.stamp_image, 'Stamp', stampFile, setStampFile, 'Chọn Con Dấu', 'Chưa tải dấu')}
+                {renderMediaUploader('Chữ Ký Giám Đốc', companyInfo?.director_signature, 'Signature', signatureFile, setSignatureFile, 'Chọn Chữ Ký', 'Chưa có chữ ký')}
               </Row>
-              <div style={{ marginTop: 8, fontSize: 12, color: '#64748b', textAlign: 'center' }}>
-                💡 Gợi ý: Ảnh con dấu và chữ ký nên dùng nền trong suốt (định dạng PNG).
+              <div style={{ marginTop: isMobile ? 10 : 8, fontSize: 12, color: '#64748b', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                <BulbOutlined style={{ color: '#f59e0b', flexShrink: 0 }} />
+                <span>Gợi ý: Ảnh con dấu và chữ ký nên dùng nền trong suốt (định dạng PNG).</span>
               </div>
             </Col>
           </Row>
@@ -441,7 +480,24 @@ export default function CompanyGeneralSettings() {
           <Divider style={{ margin: '16px 0' }} />
 
           {canEditSettings && (
-            <Button type="primary" style={{ background: '#16a34a', borderColor: '#16a34a' }} icon={<SaveOutlined />} htmlType="submit" loading={loading}>
+            <Button
+              type="primary"
+              block={isMobile}
+              size={isMobile ? 'large' : 'middle'}
+              style={{
+                background: '#16a34a',
+                borderColor: '#16a34a',
+                borderRadius: isMobile ? 10 : undefined,
+                height: isMobile ? 'auto' : undefined,
+                minHeight: isMobile ? 42 : undefined,
+                padding: isMobile ? '8px 14px' : undefined,
+                whiteSpace: 'normal',
+                fontWeight: 600,
+              }}
+              icon={<SaveOutlined />}
+              htmlType="submit"
+              loading={loading}
+            >
               Lưu Thông Tin, Logo, Con Dấu & Chữ Ký
             </Button>
           )}
@@ -456,7 +512,7 @@ export default function CompanyGeneralSettings() {
             <Text strong>Cấu Hình Nghiệp Vụ Công Ty</Text>
           </Space>
         }
-        style={{ marginBottom: 32, borderRadius: 10 }}
+        style={{ marginBottom: isMobile ? 16 : 32, borderRadius: isMobile ? 14 : 10 }}
       >
         <Form
           form={form}
@@ -471,7 +527,7 @@ export default function CompanyGeneralSettings() {
             }
           }}
         >
-          <Row gutter={16}>
+          <Row gutter={isMobile ? 12 : 16}>
             <Col xs={24} md={12}>
               <Form.Item
                 name="order_prefix"
@@ -482,26 +538,60 @@ export default function CompanyGeneralSettings() {
                 <Input placeholder="VD: ABC hoặc CTY1" maxLength={10} style={{ textTransform: 'uppercase' }} />
               </Form.Item>
 
-              <div style={{ marginBottom: 8, display: 'flex', alignItems: 'center' }}>
-                <Form.Item name="code_include_company_prefix" valuePropName="checked" noStyle>
-                  <Switch size="small" />
-                </Form.Item>
-                <Text style={{ marginLeft: 8 }}>Bao gồm Tiền tố công ty</Text>
+              <div style={isMobile
+                ? { marginBottom: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10 }
+                : { marginBottom: 8, display: 'flex', alignItems: 'center' }}
+              >
+                {!isMobile && (
+                  <Form.Item name="code_include_company_prefix" valuePropName="checked" noStyle>
+                    <Switch size="small" />
+                  </Form.Item>
+                )}
+                <Text style={{ marginLeft: isMobile ? 0 : 8, flex: isMobile ? 1 : 'none', fontSize: isMobile ? 13.5 : undefined }}>Bao gồm Tiền tố công ty</Text>
+                {isMobile && (
+                  <Form.Item name="code_include_company_prefix" valuePropName="checked" noStyle>
+                    <Switch size="small" />
+                  </Form.Item>
+                )}
               </div>
-              
-              <div style={{ marginBottom: 8, display: 'flex', alignItems: 'center' }}>
-                <Form.Item name="code_include_doc_type" valuePropName="checked" noStyle>
-                  <Switch size="small" disabled />
-                </Form.Item>
-                <Text style={{ marginLeft: 8 }}>Bao gồm Ký hiệu loại phiếu (DH, BG, LSX...)</Text>
-                <Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>(Bắt buộc để tránh trùng lặp mã)</Text>
+
+              <div style={isMobile
+                ? { marginBottom: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10 }
+                : { marginBottom: 8, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}
+              >
+                {!isMobile && (
+                  <Form.Item name="code_include_doc_type" valuePropName="checked" noStyle>
+                    <Switch size="small" disabled />
+                  </Form.Item>
+                )}
+                <div style={{ marginLeft: isMobile ? 0 : 8, flex: isMobile ? 1 : 'none' }}>
+                  <Text style={{ fontSize: isMobile ? 13.5 : undefined }}>Bao gồm Ký hiệu loại phiếu (DH, BG, LSX...)</Text>
+                  <Text type="secondary" style={{ marginLeft: isMobile ? 0 : 8, display: isMobile ? 'block' : 'inline', fontSize: 12 }}>
+                    (Bắt buộc để tránh trùng lặp mã)
+                  </Text>
+                </div>
+                {isMobile && (
+                  <Form.Item name="code_include_doc_type" valuePropName="checked" noStyle>
+                    <Switch size="small" disabled />
+                  </Form.Item>
+                )}
               </div>
-              
-              <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center' }}>
-                <Form.Item name="code_include_date" valuePropName="checked" noStyle>
-                  <Switch size="small" />
-                </Form.Item>
-                <Text style={{ marginLeft: 8 }}>Bao gồm Ngày tháng tạo phiếu</Text>
+
+              <div style={isMobile
+                ? { marginBottom: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10 }
+                : { marginBottom: 16, display: 'flex', alignItems: 'center' }}
+              >
+                {!isMobile && (
+                  <Form.Item name="code_include_date" valuePropName="checked" noStyle>
+                    <Switch size="small" />
+                  </Form.Item>
+                )}
+                <Text style={{ marginLeft: isMobile ? 0 : 8, flex: isMobile ? 1 : 'none', fontSize: isMobile ? 13.5 : undefined }}>Bao gồm Ngày tháng tạo phiếu</Text>
+                {isMobile && (
+                  <Form.Item name="code_include_date" valuePropName="checked" noStyle>
+                    <Switch size="small" />
+                  </Form.Item>
+                )}
               </div>
 
               <Form.Item shouldUpdate style={{ marginBottom: 16 }}>
@@ -522,37 +612,49 @@ export default function CompanyGeneralSettings() {
               <Divider dashed style={{ margin: '12px 0' }} />
                 <div style={{ marginBottom: 16 }}>
                   {settings?.current_quotation_sequence !== undefined && (
-                    <div style={{ marginTop: 4, marginBottom: 8, display: 'flex', alignItems: 'center' }}>
-                      <Text type="secondary" style={{ marginRight: 16 }}>
+                    <div
+                      style={isMobile
+                        ? { marginTop: 4, marginBottom: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10 }
+                        : { marginTop: 4, marginBottom: 8, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}
+                    >
+                      <Text type="secondary" style={{ flex: isMobile ? '1 1 180px' : 'none', marginRight: isMobile ? 0 : 12, fontSize: isMobile ? 13 : undefined }}>
                         [Báo giá] Đã cấp đến số: <Text strong style={{ color: '#16a34a' }}>{settings.current_quotation_sequence}</Text>{' '}
-                        (Báo giá tiếp theo sẽ là số <Text strong>{settings.current_quotation_sequence + 1}</Text>)
+                        (Tiếp theo: <Text strong>{settings.current_quotation_sequence + 1}</Text>)
                       </Text>
-                      <Button size="small" onClick={() => { setSyncType('BG'); setSyncModalVisible(true) }}>Đồng bộ lại</Button>
+                      <Button size="small" onClick={() => { setSyncType('BG'); setSyncModalVisible(true) }} style={{ borderRadius: 6 }}>
+                        Đồng bộ lại
+                      </Button>
                     </div>
                   )}
                   {settings?.current_order_sequence !== undefined && (
-                    <div style={{ marginTop: 4, marginBottom: 8, display: 'flex', alignItems: 'center' }}>
-                      <Text type="secondary" style={{ marginRight: 16 }}>
+                    <div
+                      style={isMobile
+                        ? { marginTop: 4, marginBottom: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10 }
+                        : { marginTop: 4, marginBottom: 8, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}
+                    >
+                      <Text type="secondary" style={{ flex: isMobile ? '1 1 180px' : 'none', marginRight: isMobile ? 0 : 12, fontSize: isMobile ? 13 : undefined }}>
                         [Đơn hàng] Đã cấp đến số: <Text strong style={{ color: '#16a34a' }}>{settings.current_order_sequence}</Text>{' '}
-                        (Đơn tiếp theo sẽ là số <Text strong>{settings.current_order_sequence + 1}</Text>)
+                        (Tiếp theo: <Text strong>{settings.current_order_sequence + 1}</Text>)
                       </Text>
-                      <Button size="small" onClick={() => { setSyncType('DH'); setSyncModalVisible(true) }}>Đồng bộ lại</Button>
+                      <Button size="small" onClick={() => { setSyncType('DH'); setSyncModalVisible(true) }} style={{ borderRadius: 6 }}>
+                        Đồng bộ lại
+                      </Button>
                     </div>
                   )}
-                  <Text strong style={{ display: 'block', marginTop: 16 }}>Thiết lập số thứ tự Đơn hàng tiếp theo</Text>
-                  <div style={{ display: 'flex', marginTop: 8, gap: 8 }}>
-                    <InputNumber 
-                      min={1} 
-                      placeholder="VD: 1000" 
-                      value={nextSequence} 
-                      onChange={setNextSequence} 
-                      style={{ width: 150 }} 
+                  <Text strong style={{ display: 'block', marginTop: isMobile ? 12 : 16 }}>Thiết lập số thứ tự Đơn hàng tiếp theo</Text>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', marginTop: 8, gap: 8 }}>
+                    <InputNumber
+                      min={1}
+                      placeholder="VD: 1000"
+                      value={nextSequence}
+                      onChange={setNextSequence}
+                      style={{ width: isMobile ? 'auto' : 150, flex: isMobile ? 1 : 'none', minWidth: 120 }}
                     />
-                    <Button type="default" onClick={handleUpdateSequence} loading={updatingSequence}>
+                    <Button type="default" onClick={handleUpdateSequence} loading={updatingSequence} style={{ borderRadius: 8 }}>
                       Cập nhật nhảy số
                     </Button>
                   </div>
-                  <Text type="secondary" style={{ fontSize: 12 }}>Chỉ áp dụng khi cần nhảy cóc. Số mới nhập phải lớn hơn số đã cấp hiện tại.</Text>
+                  <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>Chỉ áp dụng khi cần nhảy cóc. Số mới nhập phải lớn hơn số đã cấp hiện tại.</Text>
                 </div>
             </Col>
             <Col xs={24} md={12}>
@@ -628,10 +730,14 @@ export default function CompanyGeneralSettings() {
             name="default_quotation_terms"
             label={
               <Space wrap>
-                <Text strong style={{ color: '#1e293b' }}>📜 Ghi Chú & Điều Khoản Báo Giá Mặc Định Của Công Ty</Text>
+                <Text strong style={{ color: '#1e293b' }}>
+                  <FileTextOutlined style={{ marginRight: 6, color: '#2563eb' }} />
+                  Ghi Chú & Điều Khoản Báo Giá Mặc Định Của Công Ty
+                </Text>
                 <Button
                   type="link"
                   size="small"
+                  style={{ padding: 0 }}
                   onClick={() => {
                     const activeTmpl = templates.find((t) => t.id === activeTemplateId) || templates.find((t) => t.is_default)
                     if (activeTmpl?.footer_content) {
@@ -642,27 +748,27 @@ export default function CompanyGeneralSettings() {
                     }
                   }}
                 >
-                  💡 Lấy gợi ý từ mẫu hệ thống
+                  <BulbOutlined /> Lấy gợi ý từ mẫu hệ thống
                 </Button>
               </Space>
             }
             help="Đoạn văn bản này (thông tin tài khoản ngân hàng, thời hạn báo giá, bảo hành...) sẽ được tự động điền vào các tờ báo giá mới do nhân viên kinh doanh tạo ra."
           >
             <Input.TextArea
-              rows={8}
+              rows={isMobile ? 6 : 8}
               placeholder="Nhập ghi chú, điều khoản thanh toán, bảo hành, số tài khoản ngân hàng của công ty bạn..."
             />
           </Form.Item>
 
           <Divider dashed />
 
-          <div style={{ padding: '12px 16px', background: '#f6ffed', borderLeft: '4px solid #16a34a', borderRadius: 6, marginBottom: 24, marginTop: 16 }}>
+          <div style={{ padding: isMobile ? '10px 12px' : '12px 16px', background: '#f6ffed', borderLeft: '4px solid #16a34a', borderRadius: 8, marginBottom: isMobile ? 14 : 24, marginTop: isMobile ? 8 : 16 }}>
             <Space>
               <SafetyCertificateOutlined style={{ fontSize: 18, color: '#16a34a' }} />
-              <Text strong style={{ fontSize: 16, color: '#16a34a' }}>Cấu Hình Phiếu Bảo Hành Mặc Định</Text>
+              <Text strong style={{ fontSize: isMobile ? 14.5 : 16, color: '#16a34a' }}>Cấu Hình Phiếu Bảo Hành Mặc Định</Text>
             </Space>
             <div style={{ marginTop: 4 }}>
-              <Text type="secondary" style={{ fontSize: 13 }}>Nội dung ở đây sẽ tự động được sử dụng khi hệ thống sinh ra Phiếu bảo hành mới từ Đơn hàng/Giao hàng.</Text>
+              <Text type="secondary" style={{ fontSize: isMobile ? 12.5 : 13 }}>Nội dung ở đây sẽ tự động được sử dụng khi hệ thống sinh ra Phiếu bảo hành mới từ Đơn hàng/Giao hàng.</Text>
             </div>
           </div>
 
@@ -705,17 +811,17 @@ export default function CompanyGeneralSettings() {
 
           <Divider dashed />
 
-          <div style={{ padding: '12px 16px', background: '#e6f4ff', borderLeft: '4px solid #1677ff', borderRadius: 6, marginBottom: 24, marginTop: 16 }}>
+          <div style={{ padding: isMobile ? '10px 12px' : '12px 16px', background: '#e6f4ff', borderLeft: '4px solid #1677ff', borderRadius: 8, marginBottom: isMobile ? 14 : 24, marginTop: isMobile ? 8 : 16 }}>
             <Space>
               <PartitionOutlined style={{ fontSize: 18, color: '#1677ff' }} />
-              <Text strong style={{ fontSize: 16, color: '#1677ff' }}>Tùy Chỉnh Tên Trạng Thái Quy Trình (Pipeline CRM)</Text>
+              <Text strong style={{ fontSize: isMobile ? 14.5 : 16, color: '#1677ff' }}>Tùy Chỉnh Tên Trạng Thái Quy Trình (Pipeline CRM)</Text>
             </Space>
             <div style={{ marginTop: 4 }}>
-              <Text type="secondary" style={{ fontSize: 13 }}>Admin có thể đổi tên hiển thị các trạng thái quy trình bán hàng cho phù hợp với đặc thù nghiệp vụ doanh nghiệp. Tên mới sẽ hiển thị cho toàn bộ nhân viên.</Text>
+              <Text type="secondary" style={{ fontSize: isMobile ? 12.5 : 13 }}>Admin có thể đổi tên hiển thị các trạng thái quy trình bán hàng cho phù hợp với đặc thù nghiệp vụ doanh nghiệp. Tên mới sẽ hiển thị cho toàn bộ nhân viên.</Text>
             </div>
           </div>
 
-          <Row gutter={16}>
+          <Row gutter={isMobile ? 12 : 16}>
             <Col xs={24} sm={12} md={8}>
               <Form.Item name={['pipeline_status_labels', 'new']} label="Khách mới (new)">
                 <Input placeholder="VD: Khách mới" />
@@ -737,17 +843,17 @@ export default function CompanyGeneralSettings() {
               </Form.Item>
             </Col>
             <Col xs={24} sm={12} md={8}>
-              <Form.Item name={['pipeline_status_labels', 'has_order']} label="Đã có đơn hàng (has_order) ⚡">
+              <Form.Item name={['pipeline_status_labels', 'has_order']} label={<Space size={4}><span>Đã có đơn hàng (has_order)</span><ThunderboltOutlined style={{ color: '#f59e0b' }} /></Space>}>
                 <Input placeholder="VD: Đã có đơn hàng" />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12} md={8}>
-              <Form.Item name={['pipeline_status_labels', 'repeat_order']} label="Mua thêm đơn hàng (repeat_order) ⚡">
+              <Form.Item name={['pipeline_status_labels', 'repeat_order']} label={<Space size={4}><span>Mua thêm đơn hàng (repeat_order)</span><ThunderboltOutlined style={{ color: '#f59e0b' }} /></Space>}>
                 <Input placeholder="VD: Mua thêm đơn hàng" />
               </Form.Item>
             </Col>
           </Row>
-          <Row gutter={16}>
+          <Row gutter={isMobile ? 12 : 16}>
             <Col xs={24} md={12}>
               <Form.Item
                 name="list_page_size"
@@ -779,7 +885,15 @@ export default function CompanyGeneralSettings() {
           </Row>
 
           {canEditSettings && (
-            <Button type="primary" icon={<SaveOutlined />} htmlType="submit" loading={loading}>
+            <Button
+              type="primary"
+              block={isMobile}
+              size={isMobile ? 'large' : 'middle'}
+              icon={<SaveOutlined />}
+              htmlType="submit"
+              loading={loading}
+              style={{ borderRadius: isMobile ? 10 : undefined, height: isMobile ? 42 : undefined, fontWeight: 600 }}
+            >
               Lưu cài đặt nghiệp vụ
             </Button>
           )}
@@ -787,17 +901,17 @@ export default function CompanyGeneralSettings() {
       </Card>
 
       {/* ── Section 2: Quotation Templates Gallery ───────────────────────── */}
-      <div style={{ marginBottom: 16 }}>
+      <div style={{ marginBottom: isMobile ? 12 : 16 }}>
         <Title level={4} style={{ margin: 0 }}>
           <FileTextOutlined style={{ marginRight: 8, color: '#16a34a' }} />
           Kho Mẫu Báo Giá Hệ Thống
         </Title>
-        <Text type="secondary">
+        <Text type="secondary" style={{ fontSize: isMobile ? 13 : undefined }}>
           Lựa chọn giao diện và cấu trúc điều khoản báo giá áp dụng cho toàn bộ nhân viên kinh doanh của doanh nghiệp
         </Text>
       </div>
 
-      <Row gutter={[24, 24]}>
+      <Row gutter={isMobile ? [12, 12] : [24, 24]}>
         {templates.map((tmpl) => {
           const isCurrent = tmpl.id === activeTemplateId
           const isLand = tmpl.layout_config?.paper_orientation === 'landscape' || tmpl.code?.includes('landscape') || tmpl.name?.toLowerCase()?.includes('khổ ngang')
@@ -812,19 +926,19 @@ export default function CompanyGeneralSettings() {
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
-                  borderRadius: 16,
+                  borderRadius: isMobile ? 14 : 16,
                   border: isCurrent ? '2px solid #16a34a' : '1px solid #e2e8f0',
                   background: '#fff',
                   boxShadow: isCurrent ? '0 10px 25px -5px rgba(22, 163, 74, 0.15)' : '0 4px 12px rgba(0,0,0,0.03)',
                   overflow: 'hidden',
                   transition: 'all 0.3s ease',
                 }}
-                bodyStyle={{ padding: 0, flex: 1, display: 'flex', flexDirection: 'column' }}
+                styles={{ body: { padding: 0, flex: 1, display: 'flex', flexDirection: 'column' } }}
               >
                 {/* ── Top Status Bar / Header Banner ── */}
                 <div
                   style={{
-                    padding: '12px 18px',
+                    padding: isMobile ? '10px 14px' : '12px 18px',
                     background: isCurrent ? 'linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)' : '#f8fafc',
                     borderBottom: isCurrent ? '1px solid #86efac' : '1px solid #f1f5f9',
                     display: 'flex',
@@ -851,20 +965,20 @@ export default function CompanyGeneralSettings() {
                   <Space size={6}>
                     <span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: '50%', background: themeClr, border: '2px solid #fff', boxShadow: '0 0 0 1px #cbd5e1' }} />
                     {isLand ? (
-                      <Tag color="purple" style={{ margin: 0, fontWeight: 600, borderRadius: 6 }}>📐 Khổ Ngang</Tag>
+                      <Tag color="purple" icon={<ColumnWidthOutlined />} style={{ margin: 0, fontWeight: 600, borderRadius: 6 }}>Khổ Ngang</Tag>
                     ) : (
-                      <Tag color="cyan" style={{ margin: 0, fontWeight: 600, borderRadius: 6 }}>📄 Khổ Dọc</Tag>
+                      <Tag color="cyan" icon={<FileTextOutlined />} style={{ margin: 0, fontWeight: 600, borderRadius: 6 }}>Khổ Dọc</Tag>
                     )}
                   </Space>
                 </div>
 
                 {/* ── Card Content Body ── */}
-                <div style={{ padding: '20px 20px 16px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-                  <Title level={5} style={{ margin: '0 0 10px 0', color: isCurrent ? '#15803d' : '#0f172a', fontWeight: 700, fontSize: 17, lineHeight: 1.4 }}>
+                <div style={{ padding: isMobile ? '14px' : '20px 20px 16px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                  <Title level={5} style={{ margin: '0 0 10px 0', color: isCurrent ? '#15803d' : '#0f172a', fontWeight: 700, fontSize: isMobile ? 16 : 17, lineHeight: 1.4 }}>
                     {tmpl.name}
                   </Title>
 
-                  <div style={{ marginBottom: 14, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <div style={{ marginBottom: 12, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     <Tag style={{ background: '#f1f5f9', border: '1px solid #e2e8f0', color: '#475569', fontWeight: 500, margin: 0, borderRadius: 6 }}>
                       Mã: {tmpl.code}
                     </Tag>
@@ -878,7 +992,7 @@ export default function CompanyGeneralSettings() {
                   <div
                     style={{
                       background: '#f8fafc',
-                      padding: '12px 14px',
+                      padding: isMobile ? '10px 12px' : '12px 14px',
                       borderRadius: 10,
                       border: '1px solid #f1f5f9',
                       flex: 1,
@@ -886,7 +1000,7 @@ export default function CompanyGeneralSettings() {
                   >
                     <Paragraph
                       type="secondary"
-                      style={{ fontSize: 13, margin: 0, color: '#64748b', lineHeight: 1.6 }}
+                      style={{ fontSize: 13, margin: 0, color: '#64748b', lineHeight: 1.55 }}
                     >
                       {tmpl.description || 'Mẫu báo giá chuẩn hệ thống phù hợp cho các doanh nghiệp vừa và nhỏ.'}
                     </Paragraph>
@@ -896,7 +1010,7 @@ export default function CompanyGeneralSettings() {
                 {/* ── Card Footer Action Buttons ── */}
                 <div
                   style={{
-                    padding: '14px 16px',
+                    padding: isMobile ? '12px 14px' : '14px 16px',
                     background: '#fafbfc',
                     borderTop: '1px solid #f1f5f9',
                     display: 'flex',
@@ -986,24 +1100,46 @@ export default function CompanyGeneralSettings() {
           ),
         ]}
         width={
-          (selectedTemplate?.layout_config?.paper_orientation === 'landscape' ||
-            selectedTemplate?.code?.includes('landscape') ||
-            selectedTemplate?.name?.toLowerCase()?.includes('khổ ngang'))
-            ? 1150
-            : 920
+          isMobile
+            ? '96vw'
+            : ((selectedTemplate?.layout_config?.paper_orientation === 'landscape' ||
+                selectedTemplate?.code?.includes('landscape') ||
+                selectedTemplate?.name?.toLowerCase()?.includes('khổ ngang'))
+                ? 1150
+                : 920)
         }
+        styles={{
+          body: {
+            padding: isMobile ? 0 : undefined,
+            maxHeight: isMobile ? '74vh' : '80vh',
+            overflow: 'auto',
+            WebkitOverflowScrolling: 'touch',
+          },
+        }}
       >
         {selectedTemplate && (
-          <div style={{ background: '#f0f2f5', padding: 24, display: 'flex', justifyContent: 'center' }}>
+          <div
+            style={{
+              background: '#f0f2f5',
+              padding: isMobile ? 8 : 24,
+              display: 'flex',
+              justifyContent: isMobile ? 'flex-start' : 'center',
+              overflowX: 'auto',
+              WebkitOverflowScrolling: 'touch',
+            }}
+          >
             <div 
               style={{
                 width: selectedTemplate.layout_config?.paper_orientation === 'landscape' ? '297mm' : '210mm',
+                minWidth: selectedTemplate.layout_config?.paper_orientation === 'landscape' ? '297mm' : '210mm',
                 minHeight: selectedTemplate.layout_config?.paper_orientation === 'landscape' ? '210mm' : '297mm',
                 background: 'white',
-                padding: '20mm',
+                padding: isMobile ? '12mm' : '20mm',
                 boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                transform: selectedTemplate.layout_config?.paper_orientation === 'landscape' ? 'scale(0.85)' : 'scale(0.95)',
-                transformOrigin: 'top center'
+                transform: isMobile
+                  ? 'none'
+                  : (selectedTemplate.layout_config?.paper_orientation === 'landscape' ? 'scale(0.85)' : 'scale(0.95)'),
+                transformOrigin: isMobile ? 'top left' : 'top center',
               }}
             >
               <QuotationRenderer 
