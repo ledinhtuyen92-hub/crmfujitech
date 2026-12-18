@@ -125,14 +125,28 @@ done
 echo "✅ Container crm_web da san sang!"
 
 # Kiem tra nhanh thu vien Web Push (pywebpush) trong container web & celery
+NEED_REBUILD=0
 if ! docker exec crm_web python -c "import pywebpush" >/dev/null 2>&1; then
-    echo "📦 Phat hien container crm_web thieu pywebpush! Dang cai dat nhanh..."
-    docker exec -u 0 -i crm_web pip install --no-cache-dir "pywebpush>=2.0.0" || true
+    echo "📦 Container crm_web thieu pywebpush! Dang cai dat nhanh..."
+    if ! docker exec -u 0 crm_web pip install --no-cache-dir --root-user-action=ignore "pywebpush>=2.0.0"; then
+        echo "⚠  Cai nhanh crm_web that bai, se rebuild Docker image..."
+        NEED_REBUILD=1
+    fi
 fi
 if ! docker exec crm_celery python -c "import pywebpush" >/dev/null 2>&1; then
-    echo "📦 Phat hien container crm_celery thieu pywebpush! Dang cai dat nhanh..."
-    docker exec -u 0 -i crm_celery pip install --no-cache-dir "pywebpush>=2.0.0" || true
+    echo "📦 Container crm_celery thieu pywebpush! Dang cai dat nhanh..."
+    if ! docker exec -u 0 crm_celery pip install --no-cache-dir --root-user-action=ignore "pywebpush>=2.0.0"; then
+        echo "⚠  Cai nhanh crm_celery that bai, se rebuild Docker image..."
+        NEED_REBUILD=1
+    fi
 fi
+if [ "$NEED_REBUILD" -eq 1 ]; then
+    echo "🔨 Dang rebuild Docker image de cai day du thu vien..."
+    docker compose up -d --build
+    sleep 5
+fi
+docker exec crm_web python -c "import pywebpush; print('✅ Da kiem tra: pywebpush san sang trong crm_web')"
+docker exec crm_celery python -c "import pywebpush; print('✅ Da kiem tra: pywebpush san sang trong crm_celery')"
 
 # 3. Chay migrate neu co thay doi DB schema
 echo ""
