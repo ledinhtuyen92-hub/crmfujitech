@@ -129,8 +129,8 @@ export default function PublicQuotation() {
           <AlertBox />
         )}
 
-        <div style={{ background: '#fff', overflowX: 'auto' }}>
-          <div style={{ minWidth: 700 }}>
+        <div style={{ background: '#fff', overflowX: 'auto', borderRadius: 12 }}>
+          <div style={{ width: '100%' }}>
           <QuotationPrintView 
             quotation={quotation} 
             effectiveTemplate={quotation?.custom_data?.template_snapshot}

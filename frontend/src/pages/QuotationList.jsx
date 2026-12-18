@@ -3855,8 +3855,8 @@ export default function QuotationList() {
           const hoursLeft = expiresAt && !isExpired ? dayjs(expiresAt).diff(dayjs(), 'hour') : 0
           
           return (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
-              <Space direction="vertical" size={0} style={{ flex: 1, minWidth: 250 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: isMobile ? 8 : 16 }}>
+              <Space direction="vertical" size={0} style={{ flex: 1, minWidth: 0 }}>
                 <Space wrap>
                   <PrinterOutlined style={{ color: '#2563eb' }} />
                   <Text strong>Chi tiết Báo Giá {selectedQuotation?.quotation_number}</Text>
