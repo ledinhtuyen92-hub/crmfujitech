@@ -64,6 +64,7 @@ def create_notification(
             Notification.TYPE_ORDER_NEW,
             Notification.TYPE_ORDER_APPROVED,
             Notification.TYPE_ORDER_REJECTED,
+            "approval",
         }
         push_category = "orders" if notif_type in order_types else "crm"
 
@@ -116,6 +117,7 @@ def notify_order_pending(order, recipients):
         order: Order instance
         recipients: QuerySet hoặc list User — người cần thông báo
     """
+    customer_name = order.customer.name if order.customer else "Khách lẻ"
     for recipient in recipients:
         create_notification(
             company=order.company,
@@ -124,7 +126,7 @@ def notify_order_pending(order, recipients):
             title="Đơn hàng mới cần duyệt",
             message=(
                 f"Đơn hàng {order.order_number} của khách "
-                f"{order.customer.name} đang chờ duyệt."
+                f"{customer_name} đang chờ duyệt."
             ),
             link=f"/orders/{order.id}",
             sender=order.created_by,
@@ -134,6 +136,7 @@ def notify_order_pending(order, recipients):
 def notify_order_approved(order):
     """Gửi thông báo cho người tạo đơn khi đơn được duyệt."""
     if order.created_by:
+        customer_name = order.customer.name if order.customer else "Khách lẻ"
         create_notification(
             company=order.company,
             recipient=order.created_by,
@@ -141,7 +144,7 @@ def notify_order_approved(order):
             title="Đơn hàng đã được duyệt",
             message=(
                 f"Đơn hàng {order.order_number} của khách "
-                f"{order.customer.name} đã được chấp thuận."
+                f"{customer_name} đã được chấp thuận."
             ),
             link=f"/orders/{order.id}",
             sender=order.approved_by,
@@ -151,6 +154,7 @@ def notify_order_approved(order):
 def notify_order_rejected(order):
     """Gửi thông báo cho người tạo đơn khi đơn bị từ chối."""
     if order.created_by:
+        customer_name = order.customer.name if order.customer else "Khách lẻ"
         create_notification(
             company=order.company,
             recipient=order.created_by,
@@ -158,7 +162,7 @@ def notify_order_rejected(order):
             title="Đơn hàng bị từ chối",
             message=(
                 f"Đơn hàng {order.order_number} của khách "
-                f"{order.customer.name} đã bị từ chối."
+                f"{customer_name} đã bị từ chối."
             ),
             link=f"/orders/{order.id}",
             sender=order.approved_by,

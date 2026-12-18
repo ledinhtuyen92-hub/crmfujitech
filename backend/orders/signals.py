@@ -54,8 +54,9 @@ def on_order_saved(sender, instance, created, **kwargs):
     from orders.models import Order
 
     if created:
-        # Đơn hàng mới → thông báo cho Quản lý/Kế toán
-        _notify_managers_new_order(instance)
+        # Chỉ thông báo "cần duyệt" khi đơn mới tạo ở trạng thái Chờ duyệt
+        if instance.status == Order.STATUS_PENDING:
+            _notify_managers_new_order(instance)
         return
 
     original_status = getattr(instance, "_original_status", None)

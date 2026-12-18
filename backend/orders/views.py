@@ -599,6 +599,37 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
                 status=ApprovalStep.STATUS_PENDING,
             )
 
+            try:
+                from notifications.models import Notification
+                from notifications.utils import create_notification
+                from users.models import User
+                from django.db.models import Q
+
+                customer_name = order.customer.name if order.customer else "Khách lẻ"
+                sender_name = getattr(request.user, "full_name", "") or request.user.username
+                if approver and approver.id != request.user.id:
+                    recipients = [approver]
+                else:
+                    recipients = User.objects.filter(
+                        company=order.company,
+                        is_active=True,
+                    ).filter(
+                        Q(is_company_admin=True) | Q(role__permissions__code="orders.approve")
+                    ).exclude(id=request.user.id).distinct()
+
+                for recipient in recipients:
+                    create_notification(
+                        company=order.company,
+                        recipient=recipient,
+                        notif_type=Notification.TYPE_ORDER_NEW,
+                        title=f"Yêu cầu duyệt lại đơn hàng {order.order_number}",
+                        message=f"{sender_name} đã trình duyệt lại đơn hàng {order.order_number} (Khách: {customer_name}).",
+                        link=f"/orders/{order.id}",
+                        sender=request.user,
+                    )
+            except Exception:
+                pass
+
             # Ghi nhận lịch sử trình duyệt lại vào custom_data
             if description:
                 from django.utils import timezone
@@ -683,6 +714,24 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
             approver_user=approver,
             status=ApprovalStep.STATUS_PENDING,
         )
+
+        if approver.id != request.user.id:
+            try:
+                from notifications.models import Notification
+                from notifications.utils import create_notification
+
+                sender_name = getattr(request.user, "full_name", "") or request.user.username
+                create_notification(
+                    company=order.company,
+                    recipient=approver,
+                    notif_type=Notification.TYPE_ORDER_NEW,
+                    title=f"Duyệt xuất kho nợ - {order.order_number}",
+                    message=f"{sender_name} trình duyệt xuất kho nợ đơn {order.order_number} (Còn nợ: {order.remaining_debt:,.0f} đ).",
+                    link=f"/orders/{order.id}",
+                    sender=request.user,
+                )
+            except Exception:
+                pass
 
         return Response(
             {"detail": "Đã gửi yêu cầu trình duyệt xuất kho nợ tới người duyệt!"},

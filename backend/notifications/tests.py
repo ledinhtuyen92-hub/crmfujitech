@@ -320,17 +320,20 @@ class WebPushIntegrationTests(TestCase):
         self.assertFalse(status_res.data["preferences"]["zalo"])
 
         # Dispatching zalo push skips user_a, while user_b still receives it
-        send_web_push_to_users([self.user_a.id, self.user_b.id], title="Zalo", body="Hi", category="zalo")
+        with self.captureOnCommitCallbacks(execute=True):
+            send_web_push_to_users([self.user_a.id, self.user_b.id], title="Zalo", body="Hi", category="zalo")
         self.assertEqual(mock_delay.call_count, 1)
         self.assertEqual(mock_delay.call_args[0][0], [self.user_b.id])
 
         # If only user_a is targeted for zalo, nothing is queued
         mock_delay.reset_mock()
-        send_web_push_to_users([self.user_a.id], title="Zalo", body="Hi", category="zalo")
+        with self.captureOnCommitCallbacks(execute=True):
+            send_web_push_to_users([self.user_a.id], title="Zalo", body="Hi", category="zalo")
         self.assertFalse(mock_delay.called)
 
         # Orders push still delivers to user_a
-        send_web_push_to_users([self.user_a.id], title="Order", body="New", category="orders")
+        with self.captureOnCommitCallbacks(execute=True):
+            send_web_push_to_users([self.user_a.id], title="Order", body="New", category="orders")
         self.assertEqual(mock_delay.call_count, 1)
         self.assertEqual(mock_delay.call_args[0][0], [self.user_a.id])
 
@@ -485,3 +488,130 @@ class WebPushIntegrationTests(TestCase):
         self.assertFalse(fb_a.has_unread_message)
         # user_b's assigned lead stays unread
         self.assertTrue(fb_b.has_unread_message)
+
+    @patch("notifications.tasks.send_web_push_task.delay")
+    def test_order_approval_and_resubmit_push_hooks(self, mock_delay):
+        from django.db import transaction
+        from crm.models import Customer
+        from orders.models import Order
+        from notifications.models import WebPushPreference
+        from users.models import CompanySettings
+
+        CompanySettings.objects.update_or_create(
+            company=self.company,
+            defaults={"active_modules": ["crm", "orders", "approvals"]},
+        )
+        self.user_b.company = self.company
+        self.user_b.is_company_admin = True
+        self.user_b.save(update_fields=["company", "is_company_admin"])
+        PushSubscription.objects.create(
+            user=self.user_b,
+            company=self.company,
+            endpoint="https://push.test/order-mgr",
+            p256dh="k",
+            auth="a",
+            is_active=True,
+        )
+
+        # notif_type="approval" obeys the "orders" push preference category
+        pref, _ = WebPushPreference.objects.get_or_create(user=self.user_b, defaults={"categories": {"orders": False}})
+        pref.categories = {"orders": False}
+        pref.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            create_notification(
+                company=self.company,
+                recipient=self.user_b,
+                notif_type="approval",
+                title="Yêu cầu duyệt báo giá",
+                message="BG-001",
+            )
+        self.assertFalse(mock_delay.called)
+
+        pref.categories = {"orders": True}
+        pref.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            create_notification(
+                company=self.company,
+                recipient=self.user_b,
+                notif_type="approval",
+                title="Yêu cầu duyệt báo giá",
+                message="BG-001",
+            )
+        self.assertEqual(mock_delay.call_count, 1)
+        mock_delay.reset_mock()
+
+        cust = Customer.objects.create(company=self.company, name="Khach Test DH", phone="0901234567")
+
+        # Creating an already-approved order should NOT notify "Đơn hàng mới cần duyệt"
+        with self.captureOnCommitCallbacks(execute=True):
+            Order.objects.create(
+                company=self.company,
+                order_number="DH-APP-01",
+                customer=cust,
+                created_by=self.user_a,
+                status=Order.STATUS_APPROVED,
+            )
+        self.assertFalse(mock_delay.called)
+        self.assertEqual(
+            Notification.objects.filter(recipient=self.user_b, title="Đơn hàng mới cần duyệt").count(),
+            0,
+        )
+
+        # Creating a pending order inside transaction.atomic() notifies & enqueues push on commit
+        with self.captureOnCommitCallbacks(execute=True):
+            with transaction.atomic():
+                pending_order = Order.objects.create(
+                    company=self.company,
+                    order_number="DH-PEND-01",
+                    customer=cust,
+                    created_by=self.user_a,
+                    status=Order.STATUS_PENDING,
+                )
+        self.assertEqual(mock_delay.call_count, 1)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.user_b,
+                type=Notification.TYPE_ORDER_NEW,
+                link=f"/orders/{pending_order.id}",
+            ).exists()
+        )
+        mock_delay.reset_mock()
+
+        # resubmit & request_credit_approval both notify + push user_b
+        perm_orders_create, _ = Permission.objects.get_or_create(
+            code="orders.create",
+            defaults={"name": "Tạo đơn", "module": "orders"},
+        )
+        self.role_zalo.permissions.add(perm_orders_create)
+
+        Order.objects.filter(pk=pending_order.pk).update(status=Order.STATUS_REJECTED)
+        with self.captureOnCommitCallbacks(execute=True):
+            res_resub = self.client.post(
+                f"/api/orders/orders/{pending_order.id}/resubmit/",
+                {"approver_id": self.user_b.id, "description": "Điều chỉnh đơn giá"},
+                format="json",
+            )
+        self.assertEqual(res_resub.status_code, status.HTTP_200_OK)
+        self.assertEqual(mock_delay.call_count, 1)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.user_b,
+                title=f"Yêu cầu duyệt lại đơn hàng {pending_order.order_number}",
+            ).exists()
+        )
+        mock_delay.reset_mock()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            res_credit = self.client.post(
+                f"/api/orders/orders/{pending_order.id}/request_credit_approval/",
+                {"approver_id": self.user_b.id},
+                format="json",
+            )
+        self.assertEqual(res_credit.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(mock_delay.call_count, 1)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.user_b,
+                title=f"Duyệt xuất kho nợ - {pending_order.order_number}",
+            ).exists()
+        )

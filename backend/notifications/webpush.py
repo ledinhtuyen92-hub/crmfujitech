@@ -407,17 +407,23 @@ def send_web_push_to_users(
     if not PushSubscription.objects.filter(user_id__in=clean_ids, is_active=True).exists():
         return
 
-    try:
-        from .tasks import send_web_push_task
-        send_web_push_task.delay(clean_ids, title, body, url, tag, extra_data)
-    except Exception as exc:
-        logger.debug("Celery enqueue lỗi, chuyển sang thread nền: %s", exc)
-        t = threading.Thread(
-            target=send_web_push_sync,
-            args=(clean_ids, title, body, url, tag, extra_data),
-            daemon=True,
-        )
-        t.start()
+    from django.db import transaction
+
+    def _dispatch():
+        try:
+            from .tasks import send_web_push_task
+            send_web_push_task.delay(clean_ids, title, body, url, tag, extra_data)
+        except Exception as exc:
+            logger.debug("Celery enqueue lỗi, chuyển sang thread nền: %s", exc)
+            t = threading.Thread(
+                target=send_web_push_sync,
+                args=(clean_ids, title, body, url, tag, extra_data),
+                daemon=True,
+            )
+            t.start()
+
+    # Đợi DB commit xong rồi mới đẩy Celery task để tránh đọc badge/dữ liệu chưa commit
+    transaction.on_commit(_dispatch)
 
 
 def get_omnichannel_push_recipients(
