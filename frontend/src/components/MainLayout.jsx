@@ -579,7 +579,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           closable={false}
           onClose={() => setDrawerVisible(false)}
           open={drawerVisible}
-          styles={{ body: { padding: 0, background: 'radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.15) 0%, transparent 60%), linear-gradient(180deg, #0f172a 0%, #020617 100%)' } }}
+          styles={{ body: { padding: 0, paddingTop: 'env(safe-area-inset-top, 0px)', background: 'radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.15) 0%, transparent 60%), linear-gradient(180deg, #0f172a 0%, #020617 100%)' } }}
           width={260}
         >
           {siderContent}
@@ -645,68 +645,56 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
       )}
 
       {/* ── Main content area (offset by sider width) ────────────── */}
-      <Layout style={{ minWidth: 0, background: token.colorBgLayout, marginLeft: isMobile ? 0 : (collapsed ? 80 : 270), transition: 'all 0.2s', position: 'relative' }}>
-        
-        {/* Toggle Header Button */}
-        {true && (
-          <div
-            onClick={() => setHeaderCollapsed(!headerCollapsed)}
-            style={{
-              position: 'fixed',
-              top: headerCollapsed ? 0 : (isMobile ? 70 : 80),
-              right: 24,
-              zIndex: 101,
-              width: 32,
-              height: 16,
-              background: token.colorBgContainer,
-              border: '1px solid #e2e8f0',
-              borderTop: 'none',
-              borderRadius: '0 0 6px 6px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              color: '#64748b',
-              transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.color = '#2563eb'
-              e.currentTarget.style.background = '#f8fafc'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.color = '#64748b'
-              e.currentTarget.style.background = token.colorBgContainer
-            }}
-          >
-            {headerCollapsed ? <DownOutlined style={{ fontSize: 10, fontWeight: 900 }} /> : <UpOutlined style={{ fontSize: 10, fontWeight: 900 }} />}
-          </div>
-        )}
-
-        <Header
+      <Layout
+        style={{
+          minWidth: 0,
+          height: '100dvh',
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+          background: token.colorBgLayout,
+          marginLeft: isMobile ? 0 : (collapsed ? 80 : 270),
+          transition: 'all 0.2s',
+          position: 'relative',
+        }}
+      >
+        <div
           style={{
-            height: headerCollapsed ? 0 : (isMobile ? 'auto' : 80),
-            minHeight: headerCollapsed ? 0 : (isMobile ? 70 : 80),
-            lineHeight: 'normal',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: isDarkMode
-              ? '#1e293b'
-              : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
-            boxShadow: isDarkMode
-              ? '0 4px 18px rgba(0, 0, 0, 0.28)'
-              : '0 4px 18px rgba(15, 23, 42, 0.08)',
-            padding: isMobile ? '12px 16px' : '0 24px',
-            position: 'sticky',
-            top: 0,
-            zIndex: 10,
+            position: 'relative',
             flexShrink: 0,
-            overflow: 'hidden',
-            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-            opacity: headerCollapsed ? 0 : 1,
-            visibility: headerCollapsed ? 'hidden' : 'visible'
+            zIndex: 101,
+            paddingTop: 'env(safe-area-inset-top, 0px)',
+            background: headerCollapsed
+              ? token.colorBgLayout
+              : (isDarkMode ? '#1e293b' : '#f0f9ff'),
           }}
         >
+          <Header
+            style={{
+              height: headerCollapsed ? 0 : (isMobile ? 'auto' : 80),
+              minHeight: headerCollapsed ? 0 : (isMobile ? 70 : 80),
+              lineHeight: 'normal',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: isDarkMode
+                ? '#1e293b'
+                : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
+              boxShadow: headerCollapsed
+                ? 'none'
+                : (isDarkMode
+                  ? '0 4px 18px rgba(0, 0, 0, 0.28)'
+                  : '0 4px 18px rgba(15, 23, 42, 0.08)'),
+              padding: headerCollapsed ? 0 : (isMobile ? '12px 16px' : '0 24px'),
+              position: 'relative',
+              zIndex: 10,
+              flexShrink: 0,
+              overflow: 'hidden',
+              transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+              opacity: headerCollapsed ? 0 : 1,
+              visibility: headerCollapsed ? 'hidden' : 'visible',
+            }}
+          >
           <div
             style={{
               display: 'flex',
@@ -935,12 +923,50 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
           </Space>
         </Header>
 
+          {/* Toggle Header Button — luôn bám sát mép dưới Header và không bị che bởi tai thỏ iPhone */}
+          <div
+            onClick={() => setHeaderCollapsed(!headerCollapsed)}
+            role="button"
+            aria-label={headerCollapsed ? 'Hiện thanh tiêu đề' : 'Thu gọn thanh tiêu đề'}
+            style={{
+              position: 'absolute',
+              top: '100%',
+              right: isMobile ? 16 : 24,
+              zIndex: 102,
+              width: isMobile ? 42 : 34,
+              height: isMobile ? 22 : 16,
+              background: token.colorBgContainer,
+              border: '1px solid #cbd5e1',
+              borderTop: 'none',
+              borderRadius: '0 0 8px 8px',
+              boxShadow: '0 3px 8px rgba(15, 23, 42, 0.14)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              color: '#64748b',
+              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = '#2563eb'
+              e.currentTarget.style.background = '#f8fafc'
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = '#64748b'
+              e.currentTarget.style.background = token.colorBgContainer
+            }}
+          >
+            {headerCollapsed ? <DownOutlined style={{ fontSize: 11, fontWeight: 900 }} /> : <UpOutlined style={{ fontSize: 11, fontWeight: 900 }} />}
+          </div>
+        </div>
+
         <Content
           id="main-content-scroll"
           style={{
             margin: '0',
             padding: location.pathname.includes('/inbox') ? 0 : '24px',
-            height: headerCollapsed ? '100dvh' : 'calc(100dvh - 80px)',
+            flex: 1,
+            minHeight: 0,
             display: 'flex',
             flexDirection: 'column',
             width: '100%',
