@@ -183,6 +183,7 @@ export default function QuotationRenderer({ layoutConfig, layoutStyle, data, ren
       padding: '8px 4px',
       textAlign: 'center',
       verticalAlign: 'middle',
+      whiteSpace: 'nowrap',
     };
     const tdStyle = {
       border: hideAllBorders || isNoBorder ? 'none' : '1px solid #e2e8f0',
@@ -200,7 +201,7 @@ export default function QuotationRenderer({ layoutConfig, layoutStyle, data, ren
         const headerPhone = company?.phone || data?.company_info?.phone || parseVariables(block.props.phone || '', data, company);
         const headerAddress = company?.address || data?.company_info?.address || parseVariables(block.props.address || '', data, company);
         return (
-          <div style={{ padding: '14px 18px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+          <div style={{ padding: '14px 18px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
             <div style={{ textAlign: 'left', flexShrink: 0, maxWidth: '40%' }}>
               {finalLogoUrl ? (
                 <img
@@ -380,9 +381,10 @@ export default function QuotationRenderer({ layoutConfig, layoutStyle, data, ren
         const getDimVal = (record, field) => BUILTIN_DIM.includes(field.id) ? record[field.id] : record.custom_data?.[`dim_${field.id}`];
 
         return (
-          <div style={{ marginBottom: 0 }}>
+          <div style={{ marginBottom: 0, maxWidth: '100%' }}>
             {tableTitle && <div style={{ fontWeight: 600, color: '#0f172a', fontSize: 13, marginBottom: 8, textTransform: 'uppercase' }}>{tableTitle}</div>}
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <div className="qr-table-scroll" style={{ width: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+            <table style={{ width: '100%', minWidth: isLandscape ? 780 : 620, borderCollapse: 'collapse', fontSize: 12 }}>
               {block.props.showHeader !== false && (
                 <thead>
                   <tr style={{ background: '#fafafa' }}>
@@ -637,6 +639,7 @@ export default function QuotationRenderer({ layoutConfig, layoutStyle, data, ren
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         );
 
@@ -776,7 +779,7 @@ export default function QuotationRenderer({ layoutConfig, layoutStyle, data, ren
               const colId = `${block.id}_col_${idx}`;
               const colBlocks = (allBlocks || []).filter(b => b.parentId === colId);
               return (
-                <Col span={24 / (block.props.columns || 2)} key={idx}>
+                <Col xs={24} md={24 / (block.props.columns || 2)} key={idx}>
                   {colBlocks.map(childBlock => (
                     <div key={childBlock.id} style={{ marginBottom: 12 }}>
                       {renderBlock(childBlock)}

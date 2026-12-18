@@ -5215,8 +5215,8 @@ export default function OrderList() {
       {/* ── Drawer View Order Details ──────────────────────────────────── */}
       <Drawer
         title={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
-            <Space style={{ flex: 1, minWidth: 250 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 16 }}>
+            <Space style={{ flex: 1, minWidth: 0 }}>
               <PrinterOutlined style={{ color: '#10b981' }} />
               <Text strong>Chi tiết Đơn Hàng {selectedOrder?.order_number}</Text>
             </Space>
@@ -5391,7 +5391,7 @@ export default function OrderList() {
             {/* ── Banner Lịch sử chỉnh sửa & Lý do sửa (Phương án 3: Lật nhanh + Modal Timeline) ── */}
             <OrderEditHistoryBanner order={selectedOrder} isMobile={isMobile} />
 
-            <div style={{ marginBottom: 24, border: '1px solid #e2e8f0', borderRadius: 8, padding: 16, background: '#fff', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)' }}>
+            <div style={{ marginBottom: isMobile ? 16 : 24, border: '1px solid #e2e8f0', borderRadius: isMobile ? 12 : 8, padding: isMobile ? 8 : 16, background: '#fff', overflow: 'hidden', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)' }}>
               <QuotationPrintView
                 quotation={selectedOrder}
                 type="order"
@@ -5401,8 +5401,8 @@ export default function OrderList() {
               />
             </div>
 
-            <div style={{ padding: '16px', background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)', borderRadius: '12px', border: '1px solid #bbf7d0', marginBottom: '16px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
-              <Row align="middle" justify="space-between">
+            <div style={{ padding: isMobile ? 12 : 16, background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)', borderRadius: '12px', border: '1px solid #bbf7d0', marginBottom: '16px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
+              <Row align="middle" justify="space-between" gutter={[12, 12]}>
                 <Col xs={24} md={8}>
                   <Space direction="vertical" size={0}>
                     <Text type="secondary" style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Tình trạng thanh toán</Text>
@@ -5436,7 +5436,7 @@ export default function OrderList() {
                     )}
                   </Space>
                 </Col>
-                <Col xs={24} md={4} style={{ textAlign: 'right' }}>
+                <Col xs={24} md={4} style={{ textAlign: isMobile ? 'left' : 'right' }}>
                   {hasPermission('finance.create_receipt') && (
                     <Button
                       type="primary"
@@ -5453,11 +5453,11 @@ export default function OrderList() {
 
             {/* CỔNG XUẤT KHO (DO GATE) */}
             {isModuleActive('inventory') && (
-              <div style={{ padding: '16px', background: selectedOrder.financial_status === 'fully_paid' || selectedOrder.financial_status === 'credit_approved' ? 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)' : 'linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)', borderRadius: '12px', border: selectedOrder.financial_status === 'fully_paid' || selectedOrder.financial_status === 'credit_approved' ? '1px solid #bbf7d0' : '1px solid #fecdd3', marginBottom: '16px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
-                <Row align="middle" justify="space-between">
+              <div style={{ padding: isMobile ? 12 : 16, background: selectedOrder.financial_status === 'fully_paid' || selectedOrder.financial_status === 'credit_approved' ? 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)' : 'linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)', borderRadius: '12px', border: selectedOrder.financial_status === 'fully_paid' || selectedOrder.financial_status === 'credit_approved' ? '1px solid #bbf7d0' : '1px solid #fecdd3', marginBottom: '16px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
+                <Row align="middle" justify="space-between" gutter={[12, 12]}>
                   <Col xs={24} md={16}>
                     <Space align="center" size={12}>
-                      <div style={{ width: 40, height: 40, borderRadius: '50%', background: selectedOrder.financial_status === 'fully_paid' || selectedOrder.financial_status === 'credit_approved' ? '#22c55e' : '#f43f5e', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px rgba(0,0,0,0.1)' }}>
+                      <div style={{ width: 40, height: 40, flexShrink: 0, borderRadius: '50%', background: selectedOrder.financial_status === 'fully_paid' || selectedOrder.financial_status === 'credit_approved' ? '#22c55e' : '#f43f5e', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px rgba(0,0,0,0.1)' }}>
                         {selectedOrder.financial_status === 'fully_paid' || selectedOrder.financial_status === 'credit_approved' ? <CheckCircleOutlined style={{color: '#fff', fontSize: 20}} /> : <CloseCircleOutlined style={{color: '#fff', fontSize: 20}} />}
                       </div>
                       <Space direction="vertical" size={0}>
@@ -5470,7 +5470,7 @@ export default function OrderList() {
                       </Space>
                     </Space>
                   </Col>
-                  <Col xs={24} md={8} style={{ textAlign: 'right' }}>
+                  <Col xs={24} md={8} style={{ textAlign: isMobile ? 'left' : 'right' }}>
                     {selectedOrder.financial_status !== 'fully_paid' && selectedOrder.financial_status !== 'credit_approved' && canRequestCredit && (
                       <Button
                         danger={!selectedOrder.has_pending_credit_request}
@@ -5489,7 +5489,7 @@ export default function OrderList() {
             )}
 
             {(isCompanyAdmin || selectedOrder.created_by === user?.id) && isModuleActive('inventory') && selectedOrder.needs_export_request && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(selectedOrder.financial_status) && (
-              <div style={{ padding: '16px', background: '#fef2f2', borderRadius: '12px', border: '1px solid #fca5a5', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ padding: isMobile ? 12 : 16, background: '#fef2f2', borderRadius: '12px', border: '1px solid #fca5a5', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
                 <Space size={12}>
                   <AlertOutlined style={{ color: '#ef4444', fontSize: 20 }} />
                   <Space direction="vertical" size={0}>
@@ -5509,7 +5509,7 @@ export default function OrderList() {
             )}
 
             {(isCompanyAdmin || selectedOrder.created_by === user?.id || hasPermission('orders.approve')) && isModuleActive('production') && !selectedOrder.has_production_order && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(selectedOrder.financial_status) && ['approved', 'completed'].includes(selectedOrder.status) && (
-              <div style={{ padding: '16px', background: '#fef2f2', borderRadius: '12px', border: '1px solid #fca5a5', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ padding: isMobile ? 12 : 16, background: '#fef2f2', borderRadius: '12px', border: '1px solid #fca5a5', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
                 <Space size={12}>
                   <AlertOutlined style={{ color: '#ef4444', fontSize: 20 }} />
                   <Space direction="vertical" size={0}>
