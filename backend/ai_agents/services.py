@@ -23,12 +23,44 @@ GEMINI_SKIP_KEYWORDS = (
 
 
 def is_model_unavailable_error(exc: Exception) -> bool:
-    """Kiểm tra lỗi do model bị ngừng hỗ trợ, không tồn tại (404) hoặc chưa được cấp quyền (403)."""
+    """Kiểm tra lỗi do model bị ngừng hỗ trợ, không tồn tại (404), bị chặn (403) hoặc bị khóa limit: 0."""
     err = str(exc).lower()
     return any(
         token in err
-        for token in ('not found', '404', '403', 'permission', 'not supported', 'deprecated', 'no longer available')
+        for token in (
+            'not found', '404', '403', 'permission',
+            'not supported', 'deprecated', 'no longer available',
+            'limit: 0', 'limit=0',
+        )
     )
+
+
+def get_agent_active_model(agent: AiAgent) -> str:
+    """Trả về mã model thực tế đang được dùng (từ cache fallback hoặc log chạy gần nhất)."""
+    provider = getattr(agent, 'provider', None) or get_provider_for_model(agent.model_name)
+    try:
+        keys = get_api_keys(agent.company, provider)
+        for api_key in keys:
+            cached = _get_cached_resolved_model(provider, api_key, agent.model_name)
+            if cached:
+                return cached
+    except Exception:
+        pass
+
+    try:
+        from .models import ApiUsageLog
+        latest = (
+            ApiUsageLog.objects.filter(agent=agent, provider=provider)
+            .order_by('-created_at')
+            .values_list('model_name', flat=True)
+            .first()
+        )
+        if latest:
+            return latest
+    except Exception:
+        pass
+
+    return agent.model_name
 
 
 def fetch_gemini_text_models(api_key: str) -> list[str]:

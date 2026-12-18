@@ -95,6 +95,15 @@ class GeminiAutoModelResolverTests(TestCase):
         self.assertEqual(result2.get("reply"), "Dạ em chào anh chị ạ!")
         self.assertEqual(calls, ["gemini-2.5-flash"])
 
+        # API danh sách agent trả về active_model thực tế đang dùng để hiển thị trên UI
+        api_client = APIClient()
+        api_client.force_authenticate(user=self.user)
+        list_res = api_client.get("/api/ai_agents/agents/")
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        items = list_res.data if isinstance(list_res.data, list) else list_res.data.get("results", [])
+        self.assertEqual(items[0]["model_name"], "gemini-flash-latest")
+        self.assertEqual(items[0]["active_model"], "gemini-2.5-flash")
+
     @patch("ai_agents.services.fetch_gemini_text_models", return_value=["gemini-2.5-flash", "gemini-2.0-flash"])
     @patch("google.genai.Client")
     def test_verify_agent_model_allows_latest_alias_via_fallback(self, mock_client_cls, _mock_fetch):
