@@ -7,7 +7,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from ai_agents.models import AiAgent, ApiUsageLog, CompanyAiKey
-from ai_agents.services import generate_ai_reply, rank_gemini_models
+from ai_agents.services import fetch_gemini_text_models, generate_ai_reply, rank_gemini_models
 from users.models import Company, Permission, Role, User
 
 
@@ -118,11 +118,25 @@ class GeminiAutoModelResolverTests(TestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK)
 
-        # Model cụ thể không tồn tại vẫn phải bị chặn
+        # Model cụ thể không tồn tại vẫn phải bị chặn và trả về chi tiết lỗi từ provider
         bad_res = api_client.patch(
             f"/api/ai_agents/agents/{self.agent.id}/",
             {"provider": "gemini", "model_name": "gemini-nonexistent-xyz", "name": "Thu Ha"},
             format="json",
         )
         self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Chi tiết:", str(bad_res.data))
+
+    @patch("google.genai.Client")
+    def test_fetch_gemini_text_models_filters_experimental_and_open_weights(self, mock_client_cls):
+        mock_client = mock_client_cls.return_value
+        mock_client.models.list.return_value = [
+            SimpleNamespace(name="models/gemini-2.5-flash", supported_actions=["generateContent"]),
+            SimpleNamespace(name="models/gemma-3-27b-it", supported_actions=["generateContent"]),
+            SimpleNamespace(name="models/learnlm-2.0-flash-experimental", supported_actions=["generateContent"]),
+            SimpleNamespace(name="models/gemini-2.0-flash-exp", supported_actions=["generateContent"]),
+            SimpleNamespace(name="models/gemini-embedding-001", supported_actions=["embedContent"]),
+        ]
+        models = fetch_gemini_text_models("AIza-test")
+        self.assertEqual(models, ["gemini-2.5-flash"])
 

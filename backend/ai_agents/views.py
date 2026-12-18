@@ -122,7 +122,15 @@ class AiAgentViewSet(viewsets.ModelViewSet):
                         # Bỏ qua lỗi Rate Limit để không chặn người dùng lưu cấu hình Agent
                         pass
                     elif is_model_unavailable_error(e):
-                        raise serializers.ValidationError({"model_name": f"Mô hình '{model_name}' bị chặn hoặc tài khoản của bạn chưa được cấp quyền dùng nó. Vui lòng chọn mô hình khác."})
+                        detail = str(e).strip().replace('\n', ' ')
+                        if len(detail) > 180:
+                            detail = detail[:177] + '...'
+                        raise serializers.ValidationError({
+                            "model_name": (
+                                f"Mô hình '{model_name}' bị chặn hoặc tài khoản của bạn chưa được cấp quyền dùng nó. "
+                                f"Vui lòng chọn mô hình khác. (Chi tiết: {detail})"
+                            )
+                        })
 
     @action(detail=False, methods=['GET'], url_path='default-prompt')
     def default_prompt(self, request):

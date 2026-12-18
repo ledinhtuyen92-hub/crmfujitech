@@ -18,6 +18,7 @@ GEMINI_SKIP_KEYWORDS = (
     'tts', 'embed', 'aqa', 'imagen', 'veo', 'audio', 'live',
     'translate', 'robotics', 'research', 'nano', 'lyria', 'omni',
     'computer', 'antigravity', 'clip', 'image',
+    'gemma', 'learnlm', '-exp', 'experimental',
 )
 
 
