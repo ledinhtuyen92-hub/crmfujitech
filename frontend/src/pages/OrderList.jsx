@@ -1054,8 +1054,8 @@ export default function OrderList() {
   const canCancel = hasPermission('orders.cancel')
   const canRequestCredit = hasPermission('finance.request_credit')
   const canApprove = hasPermission('orders.approve')
-  const canExportPdf = isCompanyAdmin || hasPermission('orders.export_pdf')
-  const canExportExcel = isCompanyAdmin || hasPermission('orders.export_pdf') || hasPermission('orders.export_excel') || hasPermission('finance.view')
+  const canExportPdf = hasPermission('orders.export_pdf')
+  const canExportExcel = hasPermission('orders.export_excel')
 
   const handleExportOrderExcel = async (order) => {
     if (!order?.id) return
@@ -1074,7 +1074,7 @@ export default function OrderList() {
     }
   }
 
-  const handleExportAccountingExcel = async () => {
+  const doExportAccountingExcel = async () => {
     setExportingExcel(true)
     const msgKey = 'export-accounting-orders'
     const countLabel = selectedRowKeys.length > 0 ? `${selectedRowKeys.length} đơn đã chọn` : 'theo bộ lọc hiện tại'
@@ -1095,12 +1095,36 @@ export default function OrderList() {
         params,
         fallbackFilename: `BangKe_DonHang_${dayjs().format('YYYYMMDD')}.xlsx`,
       })
-      messageApi.open({ key: msgKey, type: 'success', content: 'Đã xuất bảng kê Excel kế toán!', duration: 2.5 })
+      messageApi.open({ key: msgKey, type: 'success', content: 'Đã xuất file Excel thành công!', duration: 2.5 })
     } catch (err) {
       messageApi.open({ key: msgKey, type: 'error', content: err.message, duration: 4 })
     } finally {
       setExportingExcel(false)
     }
+  }
+
+  const handleExportAccountingExcel = () => {
+    if (selectedRowKeys.length > 0) {
+      doExportAccountingExcel()
+      return
+    }
+    if (!totalCount) {
+      messageApi.warning('Không có đơn hàng nào để xuất Excel.')
+      return
+    }
+    Modal.confirm({
+      title: 'Chưa tích chọn đơn hàng nào',
+      icon: <ExclamationCircleOutlined style={{ color: '#d97706' }} />,
+      content: (
+        <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+          Bạn chưa tích chọn đơn hàng nào trong danh sách. Bạn muốn đóng hộp thoại để chọn từng đơn, hay xuất toàn bộ{' '}
+          <strong>{totalCount} đơn hàng</strong> theo bộ lọc hiện tại?
+        </div>
+      ),
+      okText: `Xuất tất cả (${totalCount} đơn)`,
+      cancelText: 'Đóng để chọn đơn',
+      onOk: doExportAccountingExcel,
+    })
   }
 
   // ── Fetch data ────────────────────────────────────────────────────────
@@ -3683,16 +3707,14 @@ export default function OrderList() {
         />
       </Tooltip>
 
-      {canExportExcel && (
-        <Tooltip title="Xuất Excel đơn hàng (.xlsx)">
-          <Button
-            type="text"
-            shape="circle"
-            icon={<FileExcelOutlined style={{ color: '#16a34a' }} />}
-            onClick={() => handleExportOrderExcel(record)}
-          />
-        </Tooltip>
-      )}
+      <Tooltip title="Xuất Excel đơn hàng (.xlsx)">
+        <Button
+          type="text"
+          shape="circle"
+          icon={<FileExcelOutlined style={{ color: '#16a34a' }} />}
+          onClick={() => handleExportOrderExcel(record)}
+        />
+      </Tooltip>
 
       {canEdit && record.status !== 'cancelled' && record.status !== 'completed' && (
         <Tooltip title="Sửa đơn hàng">
@@ -4448,7 +4470,7 @@ export default function OrderList() {
                   background: '#f0fdf4',
                 }}
               >
-                {selectedRowKeys.length > 0 ? `Xuất Excel (${selectedRowKeys.length} đơn)` : 'Xuất Excel Kế toán'}
+                {selectedRowKeys.length > 0 ? `Xuất Bảng Kê (${selectedRowKeys.length} đơn)` : 'Xuất Bảng Kê Excel'}
               </Button>
             )}
             {canCreate && (
@@ -5317,17 +5339,15 @@ export default function OrderList() {
                   In Đơn Hàng
                 </Button>
               )}
-              {canExportExcel && (
-                <Button
-                  size={isMobile ? 'small' : 'middle'}
-                  icon={<FileExcelOutlined />}
-                  loading={exportingExcel}
-                  onClick={() => handleExportOrderExcel(selectedOrder)}
-                  style={{ color: '#15803d', borderColor: '#86efac', background: '#f0fdf4', fontWeight: 600 }}
-                >
-                  Xuất Excel
-                </Button>
-              )}
+              <Button
+                size={isMobile ? 'small' : 'middle'}
+                icon={<FileExcelOutlined />}
+                loading={exportingExcel}
+                onClick={() => handleExportOrderExcel(selectedOrder)}
+                style={{ color: '#15803d', borderColor: '#86efac', background: '#f0fdf4', fontWeight: 600 }}
+              >
+                Xuất Excel
+              </Button>
             </Space>
           </div>
         }

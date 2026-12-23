@@ -20,8 +20,11 @@ import openpyxl
 from django.conf import settings
 from django.utils import timezone
 from openpyxl.drawing.image import Image as XLImage
+from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+from openpyxl.drawing.xdr import XDRPositiveSize2D
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.units import pixels_to_EMU
 from PIL import Image as PILImage
 
 
@@ -203,7 +206,7 @@ def doc_so_tien(amount) -> str:
                     parts.append("mươi ")
             if t == 0:
                 parts.append(_TIEN[p // 3] + " ")
-    res = "".join(parts).strip() + " đồng."
+    res = re.sub(r"\s+", " ", "".join(parts)).strip() + " đồng."
     return res[:1].upper() + res[1:]
 
 
@@ -279,7 +282,7 @@ def _strip_html(text: str) -> str:
 def _estimate_line_count(text: str, col_chars: float) -> int:
     if not text:
         return 1
-    usable = max(8.0, col_chars - 2.0)
+    usable = max(8.0, col_chars * 1.05)
     lines = 0
     for para in str(text).split("\n"):
         lines += max(1, math.ceil(len(para) / usable))
@@ -299,7 +302,7 @@ def _sanitize_sheet_name(raw_name: str, used_names: set) -> str:
     return candidate
 
 
-def _resolve_effective_template(obj) -> dict:
+def _resolve_effective_template(obj, doc_type: str = "order") -> dict:
     """Tìm layout_config hiệu lực theo đúng thứ tự snapshot -> mẫu liên kết -> công ty -> mặc định."""
     cd = getattr(obj, "custom_data", None) or {}
     if isinstance(cd, dict):
@@ -328,6 +331,19 @@ def _resolve_effective_template(obj) -> dict:
             "code": tmpl.code,
             "layout_style": tmpl.layout_style,
             "layout_config": tmpl.layout_config,
+        }
+
+    # Rule 5: Báo giá cũ không có snapshot mặc định dùng mẫu STANDARD (Dọc)
+    if doc_type == "quotation":
+        return {
+            "code": "STANDARD",
+            "layout_style": "modern_navy",
+            "layout_config": {
+                "paper_orientation": "portrait",
+                "theme_color": "#1649c9",
+                "table_style": "classic_border",
+                "blocks": deepcopy(DEFAULT_LAYOUT_BLOCKS),
+            },
         }
 
     # Fallback mẫu công ty / hệ thống chuẩn
@@ -489,6 +505,65 @@ class _ImageCache:
             return xl_img, new_w, new_h
         except Exception:
             return None, 0, 0
+
+    def _load_transparent_pil(self, source, max_w: int, max_h: int, opacity: float = 1.0):
+        """Đọc ảnh và xóa nền trắng thuần túy thành trong suốt để ghép dấu + chữ ký không che nhau."""
+        raw = self._read_raw_bytes(source)
+        if not raw:
+            return None
+        try:
+            pil_img = PILImage.open(io.BytesIO(raw)).convert("RGBA")
+            orig_w, orig_h = pil_img.size
+            if orig_w <= 0 or orig_h <= 0:
+                return None
+            ratio = min(max_w / orig_w, max_h / orig_h, 1.0)
+            new_w = max(1, int(round(orig_w * ratio)))
+            new_h = max(1, int(round(orig_h * ratio)))
+            if ratio < 1.0:
+                pil_img = pil_img.resize((new_w, new_h), PILImage.Resampling.LANCZOS)
+
+            pixels = []
+            for r, g, b, a in pil_img.getdata():
+                if a == 0 or (r >= 242 and g >= 242 and b >= 242):
+                    pixels.append((255, 255, 255, 0))
+                else:
+                    new_a = max(0, min(255, int(round(a * opacity))))
+                    pixels.append((r, g, b, new_a))
+            pil_img.putdata(pixels)
+            return pil_img
+        except Exception:
+            return None
+
+    def make_composite_signature_image(self, stamp_source=None, sig_source=None):
+        """Ghép con dấu (nền dưới, opacity 0.85) và chữ ký (đè chính giữa lên trên) thành 1 ảnh căn giữa."""
+        stamp_pil = self._load_transparent_pil(stamp_source, 118, 92, opacity=0.85) if stamp_source else None
+        sig_pil = self._load_transparent_pil(sig_source, 140, 72, opacity=1.0) if sig_source else None
+
+        if not stamp_pil and not sig_pil:
+            return None, 0, 0
+        if stamp_pil and sig_pil:
+            cw = max(stamp_pil.width, sig_pil.width)
+            ch = max(stamp_pil.height, sig_pil.height)
+            canvas = PILImage.new("RGBA", (cw, ch), (255, 255, 255, 0))
+            st_x = (cw - stamp_pil.width) // 2
+            st_y = (ch - stamp_pil.height) // 2
+            canvas.alpha_composite(stamp_pil, (st_x, st_y))
+            sg_x = (cw - sig_pil.width) // 2
+            sg_y = (ch - sig_pil.height) // 2
+            canvas.alpha_composite(sig_pil, (sg_x, sg_y))
+            final_pil = canvas
+        else:
+            final_pil = stamp_pil or sig_pil
+
+        out_buf = io.BytesIO()
+        final_pil.save(out_buf, format="PNG")
+        out_buf.seek(0)
+        self._buffers.append(out_buf)
+
+        xl_img = XLImage(out_buf)
+        xl_img.width = final_pil.width
+        xl_img.height = final_pil.height
+        return xl_img, final_pil.width, final_pil.height
 
 
 def _build_context_dict(obj, doc_type: str) -> dict:
@@ -837,9 +912,18 @@ def _determine_sheet_grid(blocks: list, hide_pricing: bool) -> list:
     return best_widths
 
 
-def _make_border(color: str = "CBD5E1", style: str = "thin") -> Border:
+def _make_border(color: str = "64748B", style: str = "thin") -> Border:
     side = Side(border_style=style, color=color)
     return Border(left=side, right=side, top=side, bottom=side)
+
+
+def _num_format(val) -> str:
+    """Trả về '#,##0' cho số nguyên (tránh dấu chấm thừa '1.') và '#,##0.##' khi có lẻ."""
+    try:
+        num = float(val)
+        return "#,##0" if num.is_integer() else "#,##0.##"
+    except (TypeError, ValueError):
+        return "#,##0"
 
 
 def _apply_range_style(ws, min_row, min_col, max_row, max_col, border=None, fill=None):
@@ -850,6 +934,106 @@ def _apply_range_style(ws, min_row, min_col, max_row, max_col, border=None, fill
                 cell.border = border
             if fill is not None:
                 cell.fill = fill
+
+
+def _apply_box_border(
+    ws,
+    min_row: int,
+    min_col: int,
+    max_row: int,
+    max_col: int,
+    outer_color: str = "1E3A8A",
+    inner_color: str = "64748B",
+    outer_style: str = "medium",
+    inner_style: str = "thin",
+    fill=None,
+):
+    """Đóng khung viền ngoài (medium/thin) và kẻ lưới bên trong rõ nét cho vùng bảng hoặc thẻ."""
+    outer_side = Side(border_style=outer_style, color=outer_color) if outer_style else None
+    inner_side = Side(border_style=inner_style, color=inner_color) if inner_style else None
+    for r in range(min_row, max_row + 1):
+        for c in range(min_col, max_col + 1):
+            cell = ws.cell(row=r, column=c)
+            cell.border = Border(
+                left=outer_side if c == min_col else inner_side,
+                right=outer_side if c == max_col else inner_side,
+                top=outer_side if r == min_row else inner_side,
+                bottom=outer_side if r == max_row else inner_side,
+            )
+            if fill is not None:
+                cell.fill = fill
+
+
+def _apply_bottom_rule(ws, row: int, min_col: int, max_col: int, color: str = "1E3A8A", style: str = "medium"):
+    """Giữ nguyên viền trái/phải/trên của hàng và nâng cấp nét gạch dưới."""
+    bottom_side = Side(border_style=style, color=color)
+    for c in range(min_col, max_col + 1):
+        cell = ws.cell(row=row, column=c)
+        cur = cell.border
+        cell.border = Border(
+            left=cur.left if cur else None,
+            right=cur.right if cur else None,
+            top=cur.top if cur else None,
+            bottom=bottom_side,
+        )
+
+
+def _apply_top_rule(ws, row: int, min_col: int, max_col: int, color: str = "1E3A8A", style: str = "medium"):
+    """Giữ nguyên viền trái/phải/dưới của hàng và nâng cấp nét gạch trên."""
+    top_side = Side(border_style=style, color=color)
+    for c in range(min_col, max_col + 1):
+        cell = ws.cell(row=row, column=c)
+        cur = cell.border
+        cell.border = Border(
+            left=cur.left if cur else None,
+            right=cur.right if cur else None,
+            top=top_side,
+            bottom=cur.bottom if cur else None,
+        )
+
+
+def _add_padded_image(ws, xl_img, col_idx: int, row_idx: int, pad_x: int = 6, pad_y: int = 4):
+    """Neo ảnh vào ô có khoảng đệm px ở mép trên & trái để không chạm viền khung."""
+    marker = AnchorMarker(
+        col=max(0, col_idx - 1),
+        colOff=pixels_to_EMU(pad_x),
+        row=max(0, row_idx - 1),
+        rowOff=pixels_to_EMU(pad_y),
+    )
+    size = XDRPositiveSize2D(
+        pixels_to_EMU(max(1, int(xl_img.width))),
+        pixels_to_EMU(max(1, int(xl_img.height))),
+    )
+    xl_img.anchor = OneCellAnchor(_from=marker, ext=size)
+    ws.add_image(xl_img)
+
+
+def _add_centered_image_in_span(
+    ws,
+    xl_img,
+    col_widths: list,
+    start_col: int,
+    end_col: int,
+    row_idx: int,
+    row_height_pt: float = 0.0,
+):
+    """Căn giữa tuyệt đối ảnh theo chiều ngang trên vùng cột merge (start_col..end_col)."""
+    col_px_list = [max(24.0, float(col_widths[c - 1]) * 7.5) for c in range(start_col, end_col + 1)]
+    total_px = sum(col_px_list)
+    target_left = max(4.0, (total_px - float(xl_img.width)) / 2.0)
+
+    cum = 0.0
+    anchor_col = start_col
+    pad_x = 4
+    for offset_idx, col_px in enumerate(col_px_list):
+        if cum + col_px > target_left or offset_idx == len(col_px_list) - 1:
+            anchor_col = start_col + offset_idx
+            pad_x = max(0, int(round(target_left - cum)))
+            break
+        cum += col_px
+
+    pad_y = max(2, int(round((row_height_pt * 1.333 - float(xl_img.height)) / 2.0))) if row_height_pt > 0 else 4
+    _add_padded_image(ws, xl_img, anchor_col, row_idx, pad_x=pad_x, pad_y=pad_y)
 
 
 def _set_row_min_height(ws, row_idx: int, min_pt: float):
@@ -912,11 +1096,11 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
     if img_cache is None:
         img_cache = _ImageCache()
 
-    eff_tmpl = _resolve_effective_template(obj)
+    eff_tmpl = _resolve_effective_template(obj, doc_type=doc_type)
     layout = _extract_layout_config(eff_tmpl)
     blocks = layout["blocks"]
     theme_hex = _normalize_hex_color(layout.get("theme_color"), "1649C9")
-    theme_tint = _tint_hex(theme_hex, 0.90)
+    theme_tint = _tint_hex(theme_hex, 0.84)
     is_landscape = layout["paper_orientation"] == "landscape"
     is_no_border = layout["table_style"] == "modern_navy"
     font_name = "Times New Roman" if eff_tmpl.get("layout_style") == "classic_border" else "Arial"
@@ -929,15 +1113,15 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
     for idx, w in enumerate(col_widths, start=1):
         ws.column_dimensions[get_column_letter(idx)].width = w
 
-    ws.views.sheetView[0].showGridLines = True
+    ws.views.sheetView[0].showGridLines = False
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE if is_landscape else ws.ORIENTATION_PORTRAIT
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
 
-    thin_border = _make_border("CBD5E1", "thin")
-    theme_border = _make_border(theme_hex, "thin")
+    thin_border = _make_border("000000", "thin")
+    theme_border = _make_border("000000", "thin")
     header_fill = PatternFill(start_color=theme_tint, end_color=theme_tint, fill_type="solid")
     soft_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
     badge_fill = PatternFill(start_color="EFF6FF", end_color="EFF6FF", fill_type="solid")
@@ -962,12 +1146,13 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
             r_top = cur_row
             r_bot = cur_row + 2
             ws.merge_cells(start_row=r_top, start_column=start_col, end_row=r_bot, end_column=logo_split)
-            _apply_range_style(ws, r_top, start_col, r_bot, end_col, border=thin_border, fill=soft_fill)
+            _apply_range_style(ws, r_top, start_col, r_bot, end_col, fill=soft_fill)
+            _apply_bottom_rule(ws, r_bot, start_col, end_col, color="CBD5E1", style="thin")
 
             xl_logo, _, img_h = img_cache.make_xl_image(logo_src, 155, 68)
             if xl_logo:
-                ws.add_image(xl_logo, f"{get_column_letter(start_col)}{r_top}")
-                each_h = max(21.0, (img_h * 0.75 + 10) / 3.0)
+                _add_padded_image(ws, xl_logo, start_col, r_top, pad_x=10, pad_y=6)
+                each_h = max(22.0, (img_h * 0.75 + 14) / 3.0)
                 for r_i in range(r_top, r_bot + 1):
                     _set_row_min_height(ws, r_i, each_h)
             else:
@@ -984,7 +1169,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
             ws.merge_cells(start_row=r_top, start_column=right_start, end_row=r_top, end_column=end_col)
             c1 = ws.cell(row=r_top, column=right_start, value="" if _is_placeholder(cname) else cname)
             c1.font = Font(name=font_name, size=13, bold=True, color=b_clr)
-            c1.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True)
+            c1.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True, indent=1)
 
             line2_parts = []
             if not _is_placeholder(ctax):
@@ -993,13 +1178,13 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                 line2_parts.append(f"Hotline: {cphone}")
             ws.merge_cells(start_row=r_top + 1, start_column=right_start, end_row=r_top + 1, end_column=end_col)
             c2 = ws.cell(row=r_top + 1, column=right_start, value=" • ".join(line2_parts))
-            c2.font = Font(name=font_name, size=10, color="64748B")
-            c2.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True)
+            c2.font = Font(name=font_name, size=10, color="475569")
+            c2.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True, indent=1)
 
             ws.merge_cells(start_row=r_top + 2, start_column=right_start, end_row=r_top + 2, end_column=end_col)
             c3 = ws.cell(row=r_top + 2, column=right_start, value=f"Địa chỉ: {caddr}" if not _is_placeholder(caddr) else "")
-            c3.font = Font(name=font_name, size=10, color="64748B")
-            c3.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True)
+            c3.font = Font(name=font_name, size=10, color="475569")
+            c3.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True, indent=1)
             _set_row_min_height(ws, r_top, 23)
             _set_row_min_height(ws, r_top + 1, 20)
             _set_row_min_height(ws, r_top + 2, 20 * _estimate_line_count(c3.value, sum(col_widths[right_start - 1 : end_col])))
@@ -1039,7 +1224,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                 mc.font = Font(name=font_name, size=10, bold=True, color="1D4ED8")
                 mc.alignment = Alignment(horizontal="center", vertical="center")
                 mc.fill = badge_fill
-                _set_row_min_height(ws, cur_row, 20)
+                _set_row_min_height(ws, cur_row, 21)
                 cur_row += 1
 
             sub_str = _parse_variables(sub_tpl, ctx).strip()
@@ -1133,28 +1318,40 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                 buyer_lines.append(f"Địa chỉ giao hàng: {ctx['delivery_address']}")
 
             show_border = props.get("showBorder", True) is not False
-            box_border = theme_border if show_border else None
-            buyer_border = thin_border if show_border else None
 
             if props.get("columns") == 1 or (end_col - start_col + 1) < 4:
-                for title_line, body_lines, fill_use, bdr_use, hdr_clr in [
-                    (seller_header, seller_lines, soft_fill, box_border, b_clr),
-                    (buyer_header, buyer_lines, None, buyer_border, "0F172A"),
+                for title_line, body_lines, fill_use, bdr_clr, hdr_clr in [
+                    (seller_header, seller_lines, soft_fill, "000000", b_clr),
+                    (buyer_header, buyer_lines, None, "000000", "0F172A"),
                 ]:
+                    r_box_start = cur_row
                     ws.merge_cells(start_row=cur_row, start_column=start_col, end_row=cur_row, end_column=end_col)
                     hc = ws.cell(row=cur_row, column=start_col, value=title_line)
                     hc.font = Font(name=font_name, size=10.5, bold=True, color=hdr_clr)
-                    hc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-                    _apply_range_style(ws, cur_row, start_col, cur_row, end_col, border=bdr_use, fill=fill_use)
-                    _set_row_min_height(ws, cur_row, 20)
+                    hc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
+                    _set_row_min_height(ws, cur_row, 22)
                     cur_row += 1
                     body_txt = "\n".join(body_lines)
                     ws.merge_cells(start_row=cur_row, start_column=start_col, end_row=cur_row, end_column=end_col)
                     bc = ws.cell(row=cur_row, column=start_col, value=body_txt)
                     bc.font = Font(name=font_name, size=10, color="334155")
-                    bc.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
-                    _apply_range_style(ws, cur_row, start_col, cur_row, end_col, border=bdr_use, fill=fill_use)
-                    _set_row_min_height(ws, cur_row, max(24, 16 * _estimate_line_count(body_txt, span_width_chars)))
+                    bc.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True, indent=1)
+                    if show_border:
+                        _apply_box_border(
+                            ws,
+                            r_box_start,
+                            start_col,
+                            cur_row,
+                            end_col,
+                            outer_color="000000",
+                            inner_color="000000",
+                            outer_style="thin",
+                            inner_style="thin",
+                            fill=fill_use,
+                        )
+                    elif fill_use:
+                        _apply_range_style(ws, r_box_start, start_col, cur_row, end_col, fill=fill_use)
+                    _set_row_min_height(ws, cur_row, max(26, 16 * _estimate_line_count(body_txt, span_width_chars) + 6))
                     cur_row += 1
                 cur_row += 1
             else:
@@ -1167,19 +1364,17 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                 ws.merge_cells(start_row=r_hdr, start_column=start_col, end_row=r_hdr, end_column=mid)
                 shc = ws.cell(row=r_hdr, column=start_col, value=seller_header)
                 shc.font = Font(name=font_name, size=10.5, bold=True, color=b_clr)
-                shc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-                _apply_range_style(ws, r_hdr, start_col, r_hdr, mid, border=box_border, fill=soft_fill)
+                shc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
 
                 ws.merge_cells(start_row=r_hdr, start_column=mid + 1, end_row=r_hdr, end_column=end_col)
                 bhc = ws.cell(row=r_hdr, column=mid + 1, value=buyer_header)
                 bhc.font = Font(name=font_name, size=10.5, bold=True, color="0F172A")
-                bhc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-                _apply_range_style(ws, r_hdr, mid + 1, r_hdr, end_col, border=buyer_border)
+                bhc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
                 _set_row_min_height(
                     ws,
                     r_hdr,
                     max(
-                        21,
+                        23,
                         16 * _estimate_line_count(seller_header, left_chars),
                         16 * _estimate_line_count(buyer_header, right_chars),
                     ),
@@ -1190,21 +1385,24 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                 ws.merge_cells(start_row=r_body, start_column=start_col, end_row=r_body, end_column=mid)
                 sbc = ws.cell(row=r_body, column=start_col, value=s_txt)
                 sbc.font = Font(name=font_name, size=10, color="334155")
-                sbc.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
-                _apply_range_style(ws, r_body, start_col, r_body, mid, border=box_border, fill=soft_fill)
+                sbc.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True, indent=1)
 
                 ws.merge_cells(start_row=r_body, start_column=mid + 1, end_row=r_body, end_column=end_col)
                 bbc = ws.cell(row=r_body, column=mid + 1, value=b_txt)
                 bbc.font = Font(name=font_name, size=10, color="334155")
-                bbc.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
-                _apply_range_style(ws, r_body, mid + 1, r_body, end_col, border=buyer_border)
+                bbc.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True, indent=1)
+                if show_border:
+                    _apply_box_border(ws, r_hdr, start_col, r_body, mid, outer_color="000000", inner_color="000000", outer_style="thin", inner_style="thin", fill=soft_fill)
+                    _apply_box_border(ws, r_hdr, mid + 1, r_body, end_col, outer_color="000000", inner_color="000000", outer_style="thin", inner_style="thin", fill=None)
+                else:
+                    _apply_range_style(ws, r_hdr, start_col, r_body, mid, fill=soft_fill)
                 _set_row_min_height(
                     ws,
                     r_body,
                     max(
-                        32,
-                        16 * _estimate_line_count(s_txt, left_chars) + 6,
-                        16 * _estimate_line_count(b_txt, right_chars) + 6,
+                        36,
+                        16 * _estimate_line_count(s_txt, left_chars) + 8,
+                        16 * _estimate_line_count(b_txt, right_chars) + 8,
                     ),
                 )
                 cur_row = r_body + 2
@@ -1259,6 +1457,8 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
 
             hide_all_borders = props.get("showBorder") is False
             cell_border = None if (hide_all_borders or is_no_border) else thin_border
+            table_start_row = cur_row
+            header_bottom_row = None
 
             # Header bảng
             if props.get("showHeader", True) is not False:
@@ -1282,7 +1482,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                             if ch_ce > ch_cs:
                                 ws.merge_cells(start_row=r_hdr2, start_column=ch_cs, end_row=r_hdr2, end_column=ch_ce)
                             sc = ws.cell(row=r_hdr2, column=ch_cs, value=ch["title"])
-                            sc.font = Font(name=font_name, size=9.5, bold=True, color="334155")
+                            sc.font = Font(name=font_name, size=9.5, bold=True, color="1E293B")
                             sc.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
                             _apply_range_style(ws, r_hdr2, ch_cs, r_hdr2, ch_ce, border=cell_border, fill=header_fill)
                     else:
@@ -1295,9 +1495,10 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
 
                     leaf_ptr += len(children)
 
-                _set_row_min_height(ws, r_hdr1, 24)
+                _set_row_min_height(ws, r_hdr1, 25)
                 if has_subheaders:
-                    _set_row_min_height(ws, r_hdr2, 20)
+                    _set_row_min_height(ws, r_hdr2, 22)
+                header_bottom_row = r_hdr2
                 cur_row = r_hdr2 + 1
 
             # Cờ hiển thị bên trong cột Tên / Ghi chú giống QuotationRenderer
@@ -1377,7 +1578,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                         txt_m = cd.get("custom_size_text") or ""
                         mc = ws.cell(row=r_idx, column=cs, value=txt_m)
                         mc.font = Font(name=font_name, size=10, color="334155")
-                        mc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+                        mc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
                         _apply_range_style(ws, r_idx, cs, r_idx, ce, border=cell_border)
                         chars_w = sum(col_widths[cs - 1 : ce])
                         row_min_h = max(row_min_h, 16 * _estimate_line_count(txt_m, chars_w) + 6)
@@ -1458,14 +1659,15 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                                 horizontal="left",
                                 vertical="bottom" if xl_prod_img else "center",
                                 wrap_text=True,
+                                indent=1,
                             )
                             _apply_range_style(ws, r_idx, cs, r_end, ce, border=cell_border)
                             txt_pt = 15.5 * _estimate_line_count(name_txt, col_chars) if name_txt else 0
                             if xl_prod_img:
-                                ws.add_image(xl_prod_img, f"{get_column_letter(cs)}{r_idx}")
-                                min_group_pt = img_h * 0.75 + txt_pt + 12
+                                _add_padded_image(ws, xl_prod_img, cs, r_idx, pad_x=6, pad_y=4)
+                                min_group_pt = img_h * 0.75 + txt_pt + 14
                             else:
-                                min_group_pt = max(22.0, txt_pt + 6)
+                                min_group_pt = max(24.0, txt_pt + 8)
                             name_group_heights.append((r_idx, r_end, min_group_pt))
                         continue
 
@@ -1483,7 +1685,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                     elif col_id == "specs":
                         c_obj.value = item["spec"] or ""
                         c_obj.font = Font(name=font_name, size=9.5, color="475569")
-                        c_obj.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+                        c_obj.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
                         row_min_h = max(row_min_h, 15 * _estimate_line_count(c_obj.value, col_chars) + 6)
 
                     elif col_id == "dimensions" and not use_complex_dim:
@@ -1508,8 +1710,8 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                             wrap_text=True,
                         )
                         if xl_d_img:
-                            ws.add_image(xl_d_img, f"{get_column_letter(cs)}{r_idx}")
-                            row_min_h = max(row_min_h, d_h * 0.75 + 18)
+                            _add_padded_image(ws, xl_d_img, cs, r_idx, pad_x=5, pad_y=4)
+                            row_min_h = max(row_min_h, d_h * 0.75 + 20)
 
                     elif col_id == "note":
                         c_obj.value = item["note"] or ""
@@ -1523,8 +1725,8 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                         )
                         txt_h = 15 * _estimate_line_count(c_obj.value, col_chars) + 6
                         if xl_n_img:
-                            ws.add_image(xl_n_img, f"{get_column_letter(cs)}{r_idx}")
-                            row_min_h = max(row_min_h, n_h * 0.75 + txt_h + 4)
+                            _add_padded_image(ws, xl_n_img, cs, r_idx, pad_x=6, pad_y=4)
+                            row_min_h = max(row_min_h, n_h * 0.75 + txt_h + 6)
                         else:
                             row_min_h = max(row_min_h, txt_h)
 
@@ -1541,7 +1743,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                             c_obj.value = item["quantity"]
                         c_obj.font = Font(name=font_name, size=10, color="334155")
                         c_obj.alignment = Alignment(horizontal="center", vertical="center")
-                        c_obj.number_format = "#,##0.##"
+                        c_obj.number_format = _num_format(c_obj.value)
 
                     elif col_id == "price":
                         try:
@@ -1584,8 +1786,8 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                         )
                         txt_h = 15 * _estimate_line_count(c_obj.value, col_chars) + 6
                         if xl_c_img:
-                            ws.add_image(xl_c_img, f"{get_column_letter(cs)}{r_idx}")
-                            row_min_h = max(row_min_h, c_h * 0.75 + txt_h + 4)
+                            _add_padded_image(ws, xl_c_img, cs, r_idx, pad_x=6, pad_y=4)
+                            row_min_h = max(row_min_h, c_h * 0.75 + txt_h + 6)
                         else:
                             row_min_h = max(row_min_h, txt_h)
 
@@ -1600,6 +1802,12 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                     for r_i in range(g_start, g_end + 1):
                         _set_row_min_height(ws, r_i, (ws.row_dimensions[r_i].height or 22.0) + extra_per_row)
 
+            # Đóng khung ngoài nét đơn mảnh màu đen đồng nhất toàn bảng
+            if not hide_all_borders and not is_no_border and cur_row > table_start_row:
+                table_end_row = cur_row - 1
+                _ = header_bottom_row
+                _ = table_end_row
+
             # Kiểm tra nếu có dòng chưa từng ghi total_col_letter nhưng cần cộng (phòng trường hợp bảng không có cột total)
             _ = table_data_start_row
             _ = total_col_letter
@@ -1613,9 +1821,12 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
             label_end = max(box_start, end_col - 1)
             val_col = end_col
             val_letter = get_column_letter(val_col)
-            box_border = theme_border if props.get("showBorder", True) is not False else None
+            show_tot_border = props.get("showBorder", True) is not False
             box_fill_hex = _normalize_hex_color(props.get("backgroundColor"), "F8FAFC")
             box_fill = PatternFill(start_color=box_fill_hex, end_color=box_fill_hex, fill_type="solid")
+            tot_highlight_fill = PatternFill(start_color=_tint_hex(b_clr, 0.86), end_color=_tint_hex(b_clr, 0.86), fill_type="solid")
+            tot_start_row = cur_row
+            grand_total_row = None
 
             subtotal_ref = None
             vat_ref = None
@@ -1624,7 +1835,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
             install_ref = None
             grand_total_ref = None
 
-            def _add_summary_row(label: str, val_or_formula, bold: bool = False, color: str = "475569", num_fmt: str = "#,##0", font_sz: int = 10):
+            def _add_summary_row(label: str, val_or_formula, bold: bool = False, color: str = "475569", num_fmt: str = "#,##0", font_sz: int = 10, fill_override=None):
                 nonlocal cur_row
                 r = cur_row
                 if label_end > box_start:
@@ -1637,8 +1848,8 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                 vc.alignment = Alignment(horizontal="right", vertical="center")
                 if num_fmt:
                     vc.number_format = num_fmt
-                _apply_range_style(ws, r, box_start, r, val_col, border=box_border, fill=box_fill)
-                _set_row_min_height(ws, r, 22 if not bold else 25)
+                _apply_range_style(ws, r, box_start, r, val_col, fill=fill_override or box_fill)
+                _set_row_min_height(ws, r, 22 if not bold else 26)
                 cur_row += 1
                 return f"{val_letter}{r}"
 
@@ -1686,17 +1897,25 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                 terms.append(f"-{ctx['discount']:g}")
 
             total_formula = f"=MAX(0,{''.join(terms)})"
-            grand_total_ref = _add_summary_row("TỔNG THANH TOÁN:", total_formula, bold=True, color=b_clr, font_sz=11.5)
+            grand_total_row = cur_row
+            grand_total_ref = _add_summary_row("TỔNG THANH TOÁN:", total_formula, bold=True, color=b_clr, font_sz=11.5, fill_override=tot_highlight_fill)
             ctx["_grand_total_ref"] = grand_total_ref
 
             if props.get("showWords", True):
-                ws.merge_cells(start_row=cur_row, start_column=box_start, end_row=cur_row, end_column=val_col)
-                wc = ws.cell(row=cur_row, column=box_start, value=f"Bằng chữ: {doc_so_tien(ctx['total_amount'])}")
+                words_start = box_start if show_tot_border else min(box_start, start_col)
+                ws.merge_cells(start_row=cur_row, start_column=words_start, end_row=cur_row, end_column=val_col)
+                wc = ws.cell(row=cur_row, column=words_start, value=f"Bằng chữ: {doc_so_tien(ctx['total_amount'])}")
                 wc.font = Font(name=font_name, size=10, italic=True, color="334155")
                 wc.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True)
-                _apply_range_style(ws, cur_row, box_start, cur_row, val_col, border=box_border, fill=box_fill)
-                _set_row_min_height(ws, cur_row, 20 * _estimate_line_count(wc.value, sum(col_widths[box_start - 1 : val_col])))
+                if show_tot_border:
+                    _apply_range_style(ws, cur_row, box_start, cur_row, val_col, fill=box_fill)
+                words_lines = _estimate_line_count(wc.value, sum(col_widths[words_start - 1 : val_col]) * 1.15)
+                _set_row_min_height(ws, cur_row, max(20, 17 * words_lines))
                 cur_row += 1
+
+            if show_tot_border and cur_row > tot_start_row:
+                _ = grand_total_row
+                _apply_box_border(ws, tot_start_row, box_start, cur_row - 1, val_col, outer_color="000000", inner_color="000000", outer_style="thin", inner_style="thin")
             cur_row += 1
             return
 
@@ -1706,6 +1925,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
             ws.merge_cells(start_row=cur_row, start_column=start_col, end_row=cur_row, end_column=end_col)
             pt_hdr = ws.cell(row=cur_row, column=start_col, value=props.get("title") or "Tiến độ thanh toán:")
             pt_hdr.font = Font(name=font_name, size=10.5, bold=True, underline="single", color="0F172A")
+            pt_hdr.alignment = Alignment(horizontal="left", vertical="center")
             _set_row_min_height(ws, cur_row, 20)
             cur_row += 1
 
@@ -1722,37 +1942,42 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                     ws.merge_cells(start_row=cur_row, start_column=start_col, end_row=cur_row, end_column=label_col_end)
                 pc = ws.cell(row=cur_row, column=start_col, value=f"• {title_p} ({pct:g}%):")
                 pc.font = Font(name=font_name, size=10, color="334155")
+                pc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
                 val_p = f"=ROUND({total_ref}*{pct:g}/100,0)" if total_ref else round(ctx["total_amount"] * pct / 100.0)
                 vc = ws.cell(row=cur_row, column=end_col, value=val_p)
                 vc.font = Font(name=font_name, size=10, bold=True, color=b_clr)
                 vc.alignment = Alignment(horizontal="right", vertical="center")
                 vc.number_format = "#,##0"
-                _set_row_min_height(ws, cur_row, 18)
+                _set_row_min_height(ws, cur_row, 20)
                 cur_row += 1
 
             if props.get("showPaidAndDebt", True) is not False:
                 paid_val = ctx["paid_amount"]
                 box_end = min(end_col, start_col + 2)
+                r_paid_box_start = cur_row
                 ws.merge_cells(start_row=cur_row, start_column=start_col, end_row=cur_row, end_column=box_end - 1 if box_end > start_col else start_col)
-                ws.cell(row=cur_row, column=start_col, value="Đã thanh toán:").font = Font(name=font_name, size=10, color="475569")
+                lbl_p = ws.cell(row=cur_row, column=start_col, value="Đã thanh toán:")
+                lbl_p.font = Font(name=font_name, size=10, color="475569")
+                lbl_p.alignment = Alignment(horizontal="left", vertical="center", indent=1)
                 paid_c = ws.cell(row=cur_row, column=box_end, value=paid_val)
                 paid_c.font = Font(name=font_name, size=10, bold=True, color="16A34A")
                 paid_c.alignment = Alignment(horizontal="right", vertical="center")
                 paid_c.number_format = "#,##0"
-                _apply_range_style(ws, cur_row, start_col, cur_row, box_end, border=thin_border, fill=soft_fill)
                 paid_ref = f"{get_column_letter(box_end)}{cur_row}"
-                _set_row_min_height(ws, cur_row, 20)
+                _set_row_min_height(ws, cur_row, 21)
                 cur_row += 1
 
                 ws.merge_cells(start_row=cur_row, start_column=start_col, end_row=cur_row, end_column=box_end - 1 if box_end > start_col else start_col)
-                ws.cell(row=cur_row, column=start_col, value="Còn nợ:").font = Font(name=font_name, size=10, color="475569")
+                lbl_d = ws.cell(row=cur_row, column=start_col, value="Còn nợ:")
+                lbl_d.font = Font(name=font_name, size=10, color="475569")
+                lbl_d.alignment = Alignment(horizontal="left", vertical="center", indent=1)
                 debt_val = f"=MAX(0,{total_ref}-{paid_ref})" if total_ref else max(0.0, ctx["total_amount"] - paid_val)
                 debt_c = ws.cell(row=cur_row, column=box_end, value=debt_val)
                 debt_c.font = Font(name=font_name, size=10, bold=True, color="EF4444")
                 debt_c.alignment = Alignment(horizontal="right", vertical="center")
                 debt_c.number_format = "#,##0"
-                _apply_range_style(ws, cur_row, start_col, cur_row, box_end, border=thin_border, fill=soft_fill)
-                _set_row_min_height(ws, cur_row, 20)
+                _apply_box_border(ws, r_paid_box_start, start_col, cur_row, box_end, outer_color="CBD5E1", inner_color="E2E8F0", outer_style="thin", inner_style="thin", fill=soft_fill)
+                _set_row_min_height(ws, cur_row, 21)
                 cur_row += 1
 
             meta_notes = []
@@ -1790,10 +2015,16 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
             ws.merge_cells(start_row=cur_row, start_column=start_col, end_row=cur_row, end_column=end_col)
             tb = ws.cell(row=cur_row, column=start_col, value=term_txt)
             tb.font = Font(name=font_name, size=10, color="334155")
-            tb.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
-            left_accent = Border(left=Side(border_style="thick", color=b_clr), right=Side(border_style="thin", color="E2E8F0"), top=Side(border_style="thin", color="E2E8F0"), bottom=Side(border_style="thin", color="E2E8F0"))
+            tb.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
+            left_accent = Border(
+                left=Side(border_style="thick", color=b_clr),
+                right=Side(border_style="thin", color="E2E8F0"),
+                top=Side(border_style="thin", color="E2E8F0"),
+                bottom=Side(border_style="thin", color="E2E8F0"),
+            )
             _apply_range_style(ws, cur_row, start_col, cur_row, end_col, border=left_accent, fill=soft_fill)
-            _set_row_min_height(ws, cur_row, max(24, 15.5 * _estimate_line_count(term_txt, span_width_chars) + 8))
+            term_lines = _estimate_line_count(term_txt, span_width_chars * 1.15)
+            _set_row_min_height(ws, cur_row, max(24, 14.5 * term_lines + 8))
             cur_row += 2
             return
 
@@ -1808,7 +2039,8 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
             r_sub = cur_row + 1
             r_img = cur_row + 2
             r_name = cur_row + 3
-            max_img_pt = 68.0
+            max_img_pt = 72.0
+            pending_sig_images = []
 
             for idx_s in range(sig_cols):
                 cs = start_col + idx_s * step
@@ -1828,26 +2060,26 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                     cell_s.font = Font(name=font_name, size=sz, bold=bold_flag, italic=(not bold_flag), color=col_clr)
                     cell_s.alignment = Alignment(horizontal="center", vertical="center")
 
-                # Hàng ảnh con dấu / chữ ký
+                # Hàng ảnh con dấu / chữ ký (căn giữa chính xác + dấu đè chữ ký)
                 if ce > cs:
                     ws.merge_cells(start_row=r_img, start_column=cs, end_row=r_img, end_column=ce)
                 comp = ctx["company"]
-                if "{{company_stamp}}" in raw_sig and comp["stamp"]:
-                    xl_stamp, _, st_h = img_cache.make_xl_image(comp["stamp"], 115, 80)
-                    if xl_stamp:
-                        ws.add_image(xl_stamp, f"{get_column_letter(cs)}{r_img}")
-                        max_img_pt = max(max_img_pt, st_h * 0.75 + 6)
-                if "{{company_signature}}" in raw_sig and comp["signature"]:
-                    xl_csig, _, cs_h = img_cache.make_xl_image(comp["signature"], 110, 62)
-                    if xl_csig:
-                        anchor_c = min(ce, cs + (ce - cs) // 2)
-                        ws.add_image(xl_csig, f"{get_column_letter(anchor_c)}{r_img}")
-                        max_img_pt = max(max_img_pt, cs_h * 0.75 + 6)
+                has_stamp = "{{company_stamp}}" in raw_sig and comp["stamp"]
+                has_csig = "{{company_signature}}" in raw_sig and comp["signature"]
+                if has_stamp or has_csig:
+                    xl_comp_sig, _, cs_h = img_cache.make_composite_signature_image(
+                        comp["stamp"] if has_stamp else None,
+                        comp["signature"] if has_csig else None,
+                    )
+                    if xl_comp_sig:
+                        pending_sig_images.append((xl_comp_sig, cs, ce))
+                        max_img_pt = max(max_img_pt, cs_h * 0.75 + 8)
+
                 if "{{customer_signature}}" in raw_sig and ctx.get("quotation_status") == "accepted" and ctx.get("signature_image"):
-                    xl_ksig, _, ks_h = img_cache.make_xl_image(ctx["signature_image"], 115, 68)
+                    xl_ksig, _, ks_h = img_cache.make_composite_signature_image(None, ctx["signature_image"])
                     if xl_ksig:
-                        ws.add_image(xl_ksig, f"{get_column_letter(cs)}{r_img}")
-                        max_img_pt = max(max_img_pt, ks_h * 0.75 + 6)
+                        pending_sig_images.append((xl_ksig, cs, ce))
+                        max_img_pt = max(max_img_pt, ks_h * 0.75 + 8)
 
                 # Tên người ký phía dưới
                 clean_sig_txt = _strip_html(
@@ -1867,20 +2099,21 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
             _set_row_min_height(ws, r_title, 20)
             _set_row_min_height(ws, r_sub, 17)
             _set_row_min_height(ws, r_img, max_img_pt)
+            for xl_s_img, cs, ce in pending_sig_images:
+                _add_centered_image_in_span(ws, xl_s_img, col_widths, cs, ce, r_img, row_height_pt=max_img_pt)
             _set_row_min_height(ws, r_name, 22)
             cur_row = r_name + 2
             return
 
         if b_type == "divider":
             ws.merge_cells(start_row=cur_row, start_column=start_col, end_row=cur_row, end_column=end_col)
-            div_color = _normalize_hex_color(props.get("color"), "CBD5E1")
             _apply_range_style(
                 ws,
                 cur_row,
                 start_col,
                 cur_row,
                 end_col,
-                border=Border(bottom=Side(border_style="thin", color=div_color)),
+                border=Border(bottom=Side(border_style="thin", color="000000")),
             )
             _set_row_min_height(ws, cur_row, 8)
             cur_row += 2
@@ -1892,6 +2125,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
             step = max(1, span_total // row_cols)
             row_start_y = cur_row
             max_end_y = cur_row
+            col_jobs = []
             for col_idx_r in range(row_cols):
                 col_id_key = f"{block.get('id')}_col_{col_idx_r}"
                 child_blocks = [cb for cb in blocks if cb.get("parentId") == col_id_key]
@@ -1899,6 +2133,12 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                 ce = end_col if col_idx_r == row_cols - 1 else min(end_col, cs + step - 1)
                 if cs > end_col or not child_blocks:
                     continue
+                has_totals = any(cb.get("type") == "totals" for cb in child_blocks)
+                col_jobs.append((0 if has_totals else 1, col_idx_r, cs, ce, child_blocks))
+
+            # Render cột chứa khối Tổng tiền trước để khối Tiến độ thanh toán cùng hàng tham chiếu được công thức tổng
+            col_jobs.sort(key=lambda x: (x[0], x[1]))
+            for _, _, cs, ce, child_blocks in col_jobs:
                 cur_row = row_start_y
                 for cb in child_blocks:
                     render_block(cb, start_col=cs, end_col=ce)
@@ -1948,6 +2188,7 @@ def build_accounting_orders_workbook(
     used_names = {"BangKe_DonHang"}
     ws_sum.title = "BangKe_DonHang"
 
+    ws_sum.views.sheetView[0].showGridLines = False
     ws_sum.page_setup.paperSize = ws_sum.PAPERSIZE_A4
     ws_sum.page_setup.orientation = ws_sum.ORIENTATION_LANDSCAPE
     ws_sum.sheet_properties.pageSetUpPr.fitToPage = True
@@ -2016,8 +2257,9 @@ def build_accounting_orders_workbook(
     c_meta.alignment = Alignment(horizontal="center", vertical="center")
     _set_row_min_height(ws_sum, 3, 20)
 
-    thin_b = _make_border("CBD5E1", "thin")
+    thin_b = _make_border("000000", "thin")
     hdr_fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")
+    zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
     hdr_row = 5
     for idx_c, (h_title, _) in enumerate(headers, start=1):
         hc = ws_sum.cell(row=hdr_row, column=idx_c, value=h_title)
@@ -2025,7 +2267,7 @@ def build_accounting_orders_workbook(
         hc.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         hc.fill = hdr_fill
         hc.border = thin_b
-    _set_row_min_height(ws_sum, hdr_row, 28)
+    _set_row_min_height(ws_sum, hdr_row, 30)
     ws_sum.freeze_panes = "C6"
 
     img_cache = _ImageCache()
@@ -2083,10 +2325,17 @@ def build_accounting_orders_workbook(
                 ]
             )
 
+        row_max_lines = 1
+        row_bg = zebra_fill if (idx_o % 2 == 0) else None
         for idx_c, val in enumerate(row_vals, start=1):
             c = ws_sum.cell(row=cur_r, column=idx_c, value=val)
             c.border = thin_b
+            if row_bg is not None:
+                c.fill = row_bg
             c.font = Font(name="Arial", size=10, color="0F172A")
+            col_w_chars = headers[idx_c - 1][1]
+            if isinstance(val, str) and not val.startswith("="):
+                row_max_lines = max(row_max_lines, _estimate_line_count(val, col_w_chars))
             if idx_c == 1:
                 c.alignment = Alignment(horizontal="center", vertical="center")
             elif idx_c == 2:
@@ -2098,10 +2347,10 @@ def build_accounting_orders_workbook(
                 c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             elif idx_c == 14:
                 c.alignment = Alignment(horizontal="right", vertical="center")
-                c.number_format = "#,##0.##"
+                c.number_format = _num_format(val)
             elif idx_c >= 15:
                 c.alignment = Alignment(horizontal="right", vertical="center")
-                c.number_format = "#,##0.##" if idx_c == 17 else "#,##0"
+                c.number_format = _num_format(val) if idx_c == 17 else "#,##0"
                 if idx_c == 21:
                     c.font = Font(name="Arial", size=10, bold=True, color="1D4ED8")
                 elif idx_c == 22:
@@ -2109,12 +2358,12 @@ def build_accounting_orders_workbook(
                 elif idx_c == 23:
                     c.font = Font(name="Arial", size=10, bold=True, color="DC2626")
             else:
-                c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-        _set_row_min_height(ws_sum, cur_r, 22)
+                c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
+        _set_row_min_height(ws_sum, cur_r, max(24.0, 15.5 * row_max_lines + 8))
         cur_r += 1
 
     # Dòng Tổng cộng bảng kê
-    sum_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+    sum_fill = PatternFill(start_color="E2E8F0", end_color="E2E8F0", fill_type="solid")
     ws_sum.merge_cells(start_row=cur_r, start_column=1, end_row=cur_r, end_column=13)
     tot_lbl = ws_sum.cell(row=cur_r, column=1, value="TỔNG CỘNG:")
     tot_lbl.font = Font(name="Arial", size=10.5, bold=True, color="0F172A")
@@ -2123,6 +2372,10 @@ def build_accounting_orders_workbook(
 
     last_data_r = cur_r - 1
     sum_col_indices = [14] if hide_pricing else [14, 15, 16, 18, 19, 20, 21, 22, 23]
+    all_int_qty = all(
+        float(sum(float(it.quantity or 0) for it in o.items.all() if it.item_type == "product")).is_integer()
+        for o in orders_list
+    )
     for s_idx in sum_col_indices:
         col_ltr = get_column_letter(s_idx)
         sc = ws_sum.cell(
@@ -2132,8 +2385,8 @@ def build_accounting_orders_workbook(
         )
         sc.font = Font(name="Arial", size=10.5, bold=True, color="0F172A")
         sc.alignment = Alignment(horizontal="right", vertical="center")
-        sc.number_format = "#,##0.##" if s_idx == 14 else "#,##0"
-    _set_row_min_height(ws_sum, cur_r, 26)
+        sc.number_format = ("#,##0" if all_int_qty else "#,##0.##") if s_idx == 14 else "#,##0"
+    _set_row_min_height(ws_sum, cur_r, 28)
 
     out = io.BytesIO()
     wb.save(out)

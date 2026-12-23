@@ -39,8 +39,8 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         "approve": "orders.approve",
         "reject": "orders.approve",
         "cancel": "orders.cancel",
-        "export_excel": ["orders.export_pdf", "orders.export_excel", "finance.view"],
-        "export_accounting_excel": ["orders.export_pdf", "orders.export_excel", "finance.view"],
+        "export_excel": ["orders.view", "delivery.shipper"],
+        "export_accounting_excel": "orders.export_excel",
     }
 
     def get_queryset(self):
