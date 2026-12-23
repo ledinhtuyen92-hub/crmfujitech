@@ -44,6 +44,7 @@ PERMISSIONS = [
     {"code": "orders.edit", "name": "Chỉnh sửa đơn hàng", "module": "orders"},
     {"code": "orders.delete", "name": "Xóa đơn hàng", "module": "orders"},
     {"code": "orders.approve", "name": "Duyệt / Từ chối đơn hàng", "module": "orders"},
+    {"code": "orders.release_fulfillment", "name": "Phát lệnh Sản xuất & Xuất kho đơn hàng", "module": "orders"},
     {"code": "orders.require_approval", "name": "Bắt buộc duyệt đơn", "module": "orders"},
     {"code": "orders.cancel", "name": "Hủy đơn hàng", "module": "orders"},
     {"code": "orders.export_pdf", "name": "Xuất PDF đơn hàng", "module": "orders"},

@@ -69,9 +69,16 @@ def clear_facebook_token_alert_cooldown(page_config_id: int):
     """Xóa bộ nhớ chống spam cảnh báo khi Admin vừa cập nhật / thêm Token mới."""
     if not page_config_id:
         return
+    r = get_bot_redis_client()
     for sev in ("warning", "error", "backup_warning"):
+        key = f"fb_token_alert:{page_config_id}:{sev}"
+        if r:
+            try:
+                r.delete(key)
+            except Exception:
+                pass
         try:
-            cache.delete(f"fb_token_alert:{page_config_id}:{sev}")
+            cache.delete(key)
         except Exception:
             pass
 
@@ -88,17 +95,27 @@ def notify_facebook_token_issue(
     """
     Gửi thông báo Chuông + Web Push về điện thoại cho Admin công ty & người có quyền
     facebook.manage_config / phụ trách Trang khi Token gặp sự cố hoặc vừa tự xoay dự phòng.
+    Dùng Redis chung (fallback cache) để mọi worker Celery không bắn trùng cảnh báo.
     """
     if not page_config or not page_config.company_id:
         return
 
     cache_key = f"fb_token_alert:{page_config.id}:{severity}"
     if not force:
-        try:
-            if not cache.add(cache_key, "1", timeout=cooldown_seconds):
-                return
-        except Exception:
-            pass
+        r = get_bot_redis_client()
+        if r:
+            try:
+                if not r.set(cache_key, "1", ex=cooldown_seconds, nx=True):
+                    return
+            except Exception:
+                if not cache.add(cache_key, "1", timeout=cooldown_seconds):
+                    return
+        else:
+            try:
+                if not cache.add(cache_key, "1", timeout=cooldown_seconds):
+                    return
+            except Exception:
+                pass
 
     try:
         from django.db.models import Q

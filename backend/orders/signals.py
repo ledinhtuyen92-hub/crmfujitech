@@ -153,8 +153,14 @@ def _handle_order_approved(order):
     sync_customer_pipeline_status(order.customer)
 
 def check_and_trigger_mo_gate(order):
-    """Cổng kiểm soát MO: Chỉ khởi tạo lệnh sản xuất khi đơn đã cọc hoặc thanh toán đủ hoặc được duyệt ngoại lệ."""
+    """Cổng kiểm soát MO: Chỉ khởi tạo lệnh SX & Xuất kho khi đơn đã duyệt, ĐÃ PHÁT LỆNH SX/KHO và đủ điều kiện tài chính."""
     if order.status != order.STATUS_APPROVED:
+        return
+    if not getattr(order, "is_fulfillment_released", True):
+        logger.info(
+            "MO Gate HOLD: Order %s is approved (sales confirmed) with is_fulfillment_released=False; skipping inventory/production trigger.",
+            order.order_number,
+        )
         return
     allowed_statuses = [
         order.FIN_STATUS_DEPOSIT_PAID,

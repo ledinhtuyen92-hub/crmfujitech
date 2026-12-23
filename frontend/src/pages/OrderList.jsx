@@ -1,4 +1,4 @@
-import { AlertOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DeleteOutlined, EditOutlined, FileDoneOutlined, FileExcelOutlined, FileTextOutlined, MessageOutlined, MinusCircleOutlined, PlusOutlined, PrinterOutlined, SearchOutlined, UploadOutlined, PictureOutlined, CameraOutlined, TableOutlined, ToolOutlined, EnvironmentOutlined , SettingOutlined, ExclamationCircleOutlined, InfoCircleOutlined, InboxOutlined, CarOutlined, SafetyCertificateOutlined, RightOutlined, LeftOutlined, UnorderedListOutlined, LinkOutlined, ArrowRightOutlined, LockOutlined, HistoryOutlined, WarningOutlined } from '@ant-design/icons'
+import { AlertOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DeleteOutlined, EditOutlined, FileDoneOutlined, FileExcelOutlined, FileTextOutlined, MessageOutlined, MinusCircleOutlined, PlusOutlined, PrinterOutlined, RocketOutlined, SearchOutlined, UploadOutlined, PictureOutlined, CameraOutlined, TableOutlined, ToolOutlined, EnvironmentOutlined , SettingOutlined, ExclamationCircleOutlined, InfoCircleOutlined, InboxOutlined, CarOutlined, SafetyCertificateOutlined, RightOutlined, LeftOutlined, UnorderedListOutlined, LinkOutlined, ArrowRightOutlined, LockOutlined, HistoryOutlined, WarningOutlined } from '@ant-design/icons'
 import {
   Alert,
   AutoComplete,
@@ -498,6 +498,13 @@ export default function OrderList() {
   const [approveFactoryModalVisible, setApproveFactoryModalVisible] = useState(false)
   const [approveOrderData, setApproveOrderData] = useState(null)
   const [factories, setFactories] = useState([])
+  // Smart Approve / Release Fulfillment Modal (Phương án 1 + Phương án 3)
+  const [approveModalVisible, setApproveModalVisible] = useState(false)
+  const [approveModalMode, setApproveModalMode] = useState('approve') // 'approve' | 'release'
+  const [approveTargetOrder, setApproveTargetOrder] = useState(null)
+  const [approveReleaseFlag, setApproveReleaseFlag] = useState(true)
+  const [approveFactoryId, setApproveFactoryId] = useState(null)
+  const [approveSubmitting, setApproveSubmitting] = useState(false)
 
   // Delete order security modal
   const [deleteSecurityModalVisible, setDeleteSecurityModalVisible] = useState(false)
@@ -1054,6 +1061,7 @@ export default function OrderList() {
   const canCancel = hasPermission('orders.cancel')
   const canRequestCredit = hasPermission('finance.request_credit')
   const canApprove = hasPermission('orders.approve')
+  const canReleaseFulfillment = hasPermission('orders.release_fulfillment')
   const canExportPdf = hasPermission('orders.export_pdf')
   const canExportExcel = hasPermission('orders.export_excel')
 
@@ -3391,8 +3399,42 @@ export default function OrderList() {
         })(),
       }
 
-      // Kiểm tra nếu đơn hàng cần nhập lý do sửa và trình duyệt lại (Phương án 3)
-      const needsEditReason = Boolean(editingOrder && ['pending', 'approved', 'rejected'].includes(editingOrder.status))
+      // Kiểm tra cập nhật thông số kỹ thuật an toàn trên đơn Đã duyệt (chưa phát lệnh SX/XK) vs sửa đổi cần trình duyệt lại
+      const oldItemsArr = editingOrder?.items || []
+      const newItemsArr = payload.items || []
+      const isSameMoney = Boolean(editingOrder) && (
+        Math.abs(Number(editingOrder.total_amount || 0) - Number(payload.total_amount || 0)) < 0.01 &&
+        Math.abs(Number(editingOrder.subtotal || 0) - Number(payload.subtotal || 0)) < 0.01 &&
+        Math.abs(Number(editingOrder.discount_total || 0) - Number(payload.discount_total || 0)) < 0.01 &&
+        Math.abs(Number(editingOrder.shipping_fee || 0) - Number(payload.shipping_fee || 0)) < 0.01 &&
+        Math.abs(Number(editingOrder.installation_fee || 0) - Number(payload.installation_fee || 0)) < 0.01 &&
+        (editingOrder.customer || null) === (payload.customer || null)
+      )
+      const sigOf = (it) => [
+        it.product || null,
+        it.item_type || 'product',
+        String(it.product_name || '').trim(),
+        Number(it.quantity || 1),
+        Number(it.unit_price || 0).toFixed(2),
+        Number(it.discount_percent || 0).toFixed(2),
+      ].join('|')
+      const isSameCommercialItems = Boolean(editingOrder) &&
+        oldItemsArr.length === newItemsArr.length &&
+        oldItemsArr.every((it, idx) => sigOf(it) === sigOf(newItemsArr[idx]))
+
+      const isSafeTechnicalEditOnHeldOrder = Boolean(
+        editingOrder &&
+        editingOrder.status === 'approved' &&
+        editingOrder.is_fulfillment_released === false &&
+        isSameMoney &&
+        isSameCommercialItems
+      )
+
+      const needsEditReason = Boolean(
+        editingOrder &&
+        ['pending', 'approved', 'rejected'].includes(editingOrder.status) &&
+        !isSafeTechnicalEditOnHeldOrder
+      )
       if (needsEditReason) {
         const oldTotal = Number(editingOrder.total_amount || 0)
         const newTotal = Number(payload.total_amount || 0)
@@ -3415,8 +3457,15 @@ export default function OrderList() {
       }
 
       if (editingOrder) {
-        const patchRes = await api.patch(`/orders/orders/${editingOrder.id}/`, payload)
-        messageApi.success('Cập nhật đơn hàng thành công!')
+        const finalPatchPayload = isSafeTechnicalEditOnHeldOrder
+          ? { ...payload, edit_reason: 'Cập nhật kích thước / thông số kỹ thuật (giữ nguyên giá trị)' }
+          : payload
+        const patchRes = await api.patch(`/orders/orders/${editingOrder.id}/`, finalPatchPayload)
+        messageApi.success(
+          isSafeTechnicalEditOnHeldOrder
+            ? 'Đã cập nhật kích thước / thông số đơn hàng (Giữ nguyên trạng thái Đã duyệt — chưa phát lệnh SX/Kho)!'
+            : 'Cập nhật đơn hàng thành công!'
+        )
         if (selectedOrder && selectedOrder.id === editingOrder.id) {
           setSelectedOrder(patchRes.data)
         }
@@ -3427,6 +3476,7 @@ export default function OrderList() {
 
       setModalVisible(false)
       fetchOrders()
+      window.dispatchEvent(new Event('refresh-notifications'))
     } catch (error) {
       if (error.errorFields) {
         messageApi.error('Vui lòng điền đầy đủ các thông tin bắt buộc.')
@@ -3464,6 +3514,7 @@ export default function OrderList() {
       setConfirmEditModalVisible(false)
       setModalVisible(false)
       fetchOrders()
+      window.dispatchEvent(new Event('refresh-notifications'))
     } catch (error) {
       if (error.errorFields) return
       const errData = error.response?.data
@@ -3511,35 +3562,72 @@ export default function OrderList() {
     }
   }
 
-  // ── Approve & Reject Order ────────────────────────────────────────────
-  const handleApprove = async (id) => {
+  // ── Approve, Release Fulfillment & Reject Order (Phương án 1 + Phương án 3) ──
+  const openApproveOrReleaseModal = async (orderOrId, mode = 'approve') => {
     if (checkMaintenance()) return
+    const order = typeof orderOrId === 'object' ? orderOrId : orders.find(o => o.id === orderOrId)
+    if (!order) return
 
-    const order = orders.find(o => o.id === id)
-    // Nếu có module sản xuất mà đơn hàng chưa gán nhà máy -> Bật modal chọn nhà máy
-    if (order && isModuleActive('production') && !order.factory) {
-      if (factories.length === 0) {
-        try {
-          const res = await api.get('/production/factories/')
-          setFactories(Array.isArray(res.data) ? res.data : (res.data?.results || []))
-        } catch (e) {
-          messageApi.error('Lỗi khi tải danh sách nhà máy.')
-        }
+    if (isModuleActive('production') && !order.factory && factories.length === 0) {
+      try {
+        const res = await api.get('/production/factories/')
+        setFactories(Array.isArray(res.data) ? res.data : (res.data?.results || []))
+      } catch {
+        messageApi.error('Lỗi khi tải danh sách nhà máy.')
       }
-      setApproveOrderData({ id, factory_id: null, order })
-      setTriggerProductionMode(false)
-      setApproveFactoryModalVisible(true)
+    }
+
+    const hasMissingDims = (order.missing_dimensions_items || []).length > 0
+    setApproveModalMode(mode)
+    setApproveTargetOrder(order)
+    setApproveFactoryId(order.factory || null)
+    // Nếu không có quyền phát lệnh hoặc phát hiện thiếu kích thước -> mặc định giữ lại chưa SX/XK
+    setApproveReleaseFlag(mode === 'release' ? true : (canReleaseFulfillment && !hasMissingDims))
+    setApproveModalVisible(true)
+  }
+
+  const submitSmartApproveOrRelease = async () => {
+    if (!approveTargetOrder) return
+    const shouldRelease = approveModalMode === 'release' ? true : approveReleaseFlag
+    if (shouldRelease && isModuleActive('production') && !approveTargetOrder.factory && !approveFactoryId) {
+      messageApi.error('Vui lòng chọn nhà máy sản xuất để phát lệnh.')
       return
     }
-
+    setApproveSubmitting(true)
     try {
-      await api.post(`/orders/orders/${id}/approve/`)
-      messageApi.success('Đã duyệt đơn hàng! Hệ thống đã tự động xuất kho & tạo lệnh sản xuất.')
+      let res
+      if (approveModalMode === 'release') {
+        res = await api.post(`/orders/orders/${approveTargetOrder.id}/release_fulfillment/`, {
+          ...(approveFactoryId ? { factory_id: approveFactoryId } : {}),
+        })
+        messageApi.success('Đã phát lệnh Sản xuất & Xuất kho thành công!')
+      } else {
+        res = await api.post(`/orders/orders/${approveTargetOrder.id}/approve/`, {
+          release_fulfillment: shouldRelease,
+          ...(approveFactoryId ? { factory_id: approveFactoryId } : {}),
+        })
+        messageApi.success(
+          shouldRelease
+            ? 'Đã duyệt đơn hàng và phát lệnh Xuất kho / Sản xuất!'
+            : 'Đã duyệt xác nhận đơn & ghi nhận doanh số (Chưa phát lệnh SX/Xuất kho).'
+        )
+      }
+      setApproveModalVisible(false)
       fetchOrders()
+      window.dispatchEvent(new Event('refresh-notifications'))
+      if (drawerVisible && selectedOrder && selectedOrder.id === approveTargetOrder.id) {
+        setSelectedOrder(res.data)
+      }
     } catch (error) {
-      const msg = error.response?.data?.detail || 'Không thể duyệt đơn hàng này.'
+      const msg = error.response?.data?.detail || error.response?.data?.error || 'Không thể xử lý yêu cầu đơn hàng.'
       messageApi.error(msg)
+    } finally {
+      setApproveSubmitting(false)
     }
+  }
+
+  const handleApprove = async (id) => {
+    openApproveOrReleaseModal(id, 'approve')
   }
 
   const submitApproveWithFactory = async () => {
@@ -3663,22 +3751,15 @@ export default function OrderList() {
     <Space wrap size={8}>
       {record.status === 'pending' && canApprove && (
         <>
-          <Popconfirm
-            title="Duyệt đơn hàng?"
-            description="Sau khi duyệt, hệ thống sẽ tự động xuất kho và tạo lệnh sản xuất."
-            onConfirm={() => handleApprove(record.id)}
-            okText="Duyệt đơn"
-            cancelText="Hủy"
+          <Button
+            type="primary"
+            size="small"
+            icon={<CheckCircleOutlined />}
+            onClick={() => openApproveOrReleaseModal(record, 'approve')}
+            style={{ background: '#16a34a', borderColor: '#16a34a' }}
           >
-            <Button
-              type="primary"
-              size="small"
-              icon={<CheckCircleOutlined />}
-              style={{ background: '#16a34a', borderColor: '#16a34a' }}
-            >
-              Duyệt
-            </Button>
-          </Popconfirm>
+            Duyệt
+          </Button>
 
           <Popconfirm
             title="Từ chối đơn hàng?"
@@ -3693,6 +3774,23 @@ export default function OrderList() {
             </Button>
           </Popconfirm>
         </>
+      )}
+
+      {record.status === 'approved' && record.is_fulfillment_released === false && canReleaseFulfillment && (
+        <Tooltip title="Mở cổng phát lệnh Sản xuất & Xuất kho cho đơn đã duyệt xác nhận">
+          <Button
+            type="primary"
+            size="small"
+            icon={<RocketOutlined />}
+            onClick={(e) => {
+              e.stopPropagation()
+              openApproveOrReleaseModal(record, 'release')
+            }}
+            style={{ background: '#d97706', borderColor: '#d97706' }}
+          >
+            Phát lệnh SX/XK
+          </Button>
+        </Tooltip>
       )}
 
       <Tooltip title="Xem chi tiết & In PDF">
@@ -4299,6 +4397,25 @@ export default function OrderList() {
         return (
           <Space direction="vertical" size={2}>
             <Tag color={cfg.color} icon={cfg.icon}>{cfg.label}</Tag>
+            {r.status === 'approved' && r.is_fulfillment_released === false && (
+              <Tag
+                color="gold"
+                icon={<ClockCircleOutlined />}
+                style={{ fontSize: 11, cursor: 'pointer' }}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setSelectedOrder(r)
+                  setDrawerVisible(true)
+                }}
+              >
+                Chờ phát lệnh SX/XK
+              </Tag>
+            )}
+            {r.has_missing_dimensions && ['pending', 'approved'].includes(r.status) && r.is_fulfillment_released === false && (
+              <Tag color="orange" icon={<WarningOutlined />} style={{ fontSize: 11 }}>
+                Thiếu kích thước ({(r.missing_dimensions_items || []).length})
+              </Tag>
+            )}
             {hasEdit && (
               <Tooltip title={tooltipContent} placement="topLeft" overlayStyle={{ maxWidth: 380 }}>
                 <Tag
@@ -4311,11 +4428,11 @@ export default function OrderList() {
                     setDrawerVisible(true)
                   }}
                 >
-                  Đã sửa (Chờ duyệt lại)
+                  {r.status === 'approved' && r.is_fulfillment_released === false ? 'Đã cập nhật thông số' : 'Đã sửa (Chờ duyệt lại)'}
                 </Tag>
               </Tooltip>
             )}
-            {isModuleActive('inventory') && r.needs_export_request && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(r.financial_status) && (
+            {r.is_fulfillment_released !== false && isModuleActive('inventory') && r.needs_export_request && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(r.financial_status) && (
               <Tag color="error" icon={<WarningOutlined />} style={{ fontSize: 11, cursor: 'pointer' }} onClick={(e) => {
                 e.stopPropagation()
                 setSelectedOrder(r)
@@ -4324,7 +4441,7 @@ export default function OrderList() {
                 Chưa có lệnh XK
               </Tag>
             )}
-            {isModuleActive('inventory') && r.has_pending_export && (
+            {r.is_fulfillment_released !== false && isModuleActive('inventory') && r.has_pending_export && (
               <Tag color="error" icon={<WarningOutlined />} style={{ fontSize: 11, cursor: 'pointer' }} onClick={(e) => {
                 e.stopPropagation()
                 setSelectedOrder(r)
@@ -4333,7 +4450,7 @@ export default function OrderList() {
                 Đang đợi duyệt xuất kho
               </Tag>
             )}
-            {isModuleActive('production') && !r.has_production_order && !r.has_pending_export && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(r.financial_status) && ['approved', 'completed'].includes(r.status) && (
+            {r.is_fulfillment_released !== false && isModuleActive('production') && !r.has_production_order && !r.has_pending_export && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(r.financial_status) && ['approved', 'completed'].includes(r.status) && (
               <Tag color="error" icon={<WarningOutlined />} style={{ fontSize: 11, cursor: 'pointer' }} onClick={(e) => {
                 e.stopPropagation()
                 setSelectedOrder(r)
@@ -4708,6 +4825,7 @@ export default function OrderList() {
               allowClear
               style={{ width: '100%' }}
             >
+              <Option value="pending_release"><Badge status="warning" text="Chờ phát lệnh SX/XK" /></Option>
               <Option value="rejected"><Badge status="error" text="Chưa có lệnh XK" /></Option>
               <Option value="pending_export"><Badge status="error" text="Đang đợi duyệt xuất kho" /></Option>
             </Select>
@@ -4768,7 +4886,12 @@ export default function OrderList() {
                         </Text>
                       )}
                     </div>
-                    <Tag color={cfg.color} icon={cfg.icon} style={{ margin: 0 }}>{cfg.label}</Tag>
+                    <Space size={6} wrap style={{ justifyContent: 'flex-end' }}>
+                      <Tag color={cfg.color} icon={cfg.icon} style={{ margin: 0 }}>{cfg.label}</Tag>
+                      {record.status === 'approved' && record.is_fulfillment_released === false && (
+                        <Tag color="gold" icon={<ClockCircleOutlined />} style={{ margin: 0 }}>Chờ phát lệnh SX/XK</Tag>
+                      )}
+                    </Space>
                   </div>
                   <div style={{ marginBottom: 4 }}>
                     <Text type="secondary" style={{ fontSize: 13 }}>Khách hàng: </Text>
@@ -5562,6 +5685,48 @@ export default function OrderList() {
               </Row>
             </div>
 
+            {/* CỔNG PHÁT LỆNH SX & XUẤT KHO (NẾU ĐƠN ĐANG GIỮ ĐỂ TÍNH DOANH SỐ) */}
+            {selectedOrder.status === 'approved' && selectedOrder.is_fulfillment_released === false && (
+              <div style={{ padding: isMobile ? 12 : 16, background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)', borderRadius: '12px', border: '1px solid #fcd34d', marginBottom: '16px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
+                <Row align="middle" justify="space-between" gutter={[12, 12]}>
+                  <Col xs={24} md={16}>
+                    <Space align="center" size={12}>
+                      <div style={{ width: 40, height: 40, flexShrink: 0, borderRadius: '50%', background: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px rgba(217,119,6,0.2)' }}>
+                        <ClockCircleOutlined style={{ color: '#fff', fontSize: 20 }} />
+                      </div>
+                      <Space direction="vertical" size={2}>
+                        <Text strong style={{ fontSize: 15, color: '#92400e' }}>
+                          ĐƠN ĐÃ DUYỆT XÁC NHẬN & TÍNH DOANH SỐ — CHƯA PHÁT LỆNH SX / XUẤT KHO
+                        </Text>
+                        <Text type="secondary" style={{ fontSize: 13, color: '#78350f' }}>
+                          Đơn hàng đang được giữ lại để bổ sung kích thước hoặc chờ lịch; Kho và Xưởng chưa nhận lệnh.
+                        </Text>
+                        {(selectedOrder.missing_dimensions_items || []).length > 0 && (
+                          <Text type="danger" style={{ fontSize: 12.5, fontWeight: 600 }}>
+                            <WarningOutlined style={{ marginRight: 4 }} />
+                            Còn thiếu kích thước Cao/Rộng: {selectedOrder.missing_dimensions_items.map(i => i.label).join(', ')}
+                          </Text>
+                        )}
+                      </Space>
+                    </Space>
+                  </Col>
+                  <Col xs={24} md={8} style={{ textAlign: isMobile ? 'left' : 'right' }}>
+                    {canReleaseFulfillment && (
+                      <Button
+                        type="primary"
+                        icon={<RocketOutlined />}
+                        size="middle"
+                        onClick={() => openApproveOrReleaseModal(selectedOrder, 'release')}
+                        style={{ background: '#d97706', borderColor: '#d97706', borderRadius: 8, fontWeight: 600 }}
+                      >
+                        Phát lệnh SX & Xuất kho
+                      </Button>
+                    )}
+                  </Col>
+                </Row>
+              </div>
+            )}
+
             {/* CỔNG XUẤT KHO (DO GATE) */}
             {isModuleActive('inventory') && (
               <div style={{ padding: isMobile ? 12 : 16, background: selectedOrder.financial_status === 'fully_paid' || selectedOrder.financial_status === 'credit_approved' ? 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)' : 'linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)', borderRadius: '12px', border: selectedOrder.financial_status === 'fully_paid' || selectedOrder.financial_status === 'credit_approved' ? '1px solid #bbf7d0' : '1px solid #fecdd3', marginBottom: '16px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
@@ -5599,7 +5764,7 @@ export default function OrderList() {
               </div>
             )}
 
-            {(isCompanyAdmin || selectedOrder.created_by === user?.id) && isModuleActive('inventory') && selectedOrder.needs_export_request && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(selectedOrder.financial_status) && (
+            {(isCompanyAdmin || selectedOrder.created_by === user?.id) && selectedOrder.is_fulfillment_released !== false && isModuleActive('inventory') && selectedOrder.needs_export_request && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(selectedOrder.financial_status) && (
               <div style={{ padding: isMobile ? 12 : 16, background: '#fef2f2', borderRadius: '12px', border: '1px solid #fca5a5', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
                 <Space size={12}>
                   <AlertOutlined style={{ color: '#ef4444', fontSize: 20 }} />
@@ -5619,7 +5784,7 @@ export default function OrderList() {
               </div>
             )}
 
-            {(isCompanyAdmin || selectedOrder.created_by === user?.id || hasPermission('orders.approve')) && isModuleActive('production') && !selectedOrder.has_production_order && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(selectedOrder.financial_status) && ['approved', 'completed'].includes(selectedOrder.status) && (
+            {(isCompanyAdmin || selectedOrder.created_by === user?.id || hasPermission('orders.approve')) && selectedOrder.is_fulfillment_released !== false && isModuleActive('production') && !selectedOrder.has_production_order && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(selectedOrder.financial_status) && ['approved', 'completed'].includes(selectedOrder.status) && (
               <div style={{ padding: isMobile ? 12 : 16, background: '#fef2f2', borderRadius: '12px', border: '1px solid #fca5a5', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
                 <Space size={12}>
                   <AlertOutlined style={{ color: '#ef4444', fontSize: 20 }} />
@@ -6191,6 +6356,156 @@ export default function OrderList() {
             <Input.TextArea rows={3} placeholder="Ghi chú thêm khắc phục lỗi..." />
           </Form.Item>
         </Form>
+      </Modal>
+
+      {/* ── Smart Approve & Release Fulfillment Modal (Phương án 1 + Phương án 3) ── */}
+      <Modal
+        open={approveModalVisible}
+        title={
+          <Space>
+            {approveModalMode === 'release' ? (
+              <RocketOutlined style={{ color: '#d97706' }} />
+            ) : (
+              <CheckCircleOutlined style={{ color: '#16a34a' }} />
+            )}
+            <span>
+              {approveModalMode === 'release'
+                ? `Phát lệnh Sản xuất & Xuất kho — ${approveTargetOrder?.order_number || ''}`
+                : `Phê duyệt Đơn hàng — ${approveTargetOrder?.order_number || ''}`}
+            </span>
+          </Space>
+        }
+        onOk={submitSmartApproveOrRelease}
+        onCancel={() => setApproveModalVisible(false)}
+        confirmLoading={approveSubmitting}
+        okText={
+          approveModalMode === 'release'
+            ? 'Xác nhận Phát lệnh SX & XK'
+            : (approveReleaseFlag ? 'Duyệt & Phát lệnh SX/XK' : 'Duyệt xác nhận & Tính doanh số')
+        }
+        okButtonProps={{
+          style: {
+            background: approveModalMode === 'release' || !approveReleaseFlag ? '#d97706' : '#16a34a',
+            borderColor: approveModalMode === 'release' || !approveReleaseFlag ? '#d97706' : '#16a34a',
+          },
+        }}
+        cancelText="Hủy"
+        width={isMobile ? '96vw' : 580}
+      >
+        {approveTargetOrder && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
+            {(approveTargetOrder.missing_dimensions_items || []).length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                icon={<WarningOutlined />}
+                message="Phát hiện sản phẩm chưa điền đủ kích thước (Cao / Rộng)"
+                description={
+                  <div>
+                    <div>Các hạng mục sau đang để trống kích thước:</div>
+                    <ul style={{ margin: '4px 0 6px', paddingLeft: 18 }}>
+                      {approveTargetOrder.missing_dimensions_items.map((it, i) => (
+                        <li key={it.id || i}><b>{it.label}</b></li>
+                      ))}
+                    </ul>
+                    <div>
+                      {approveModalMode === 'approve'
+                        ? 'Hệ thống mặc định giữ lại ở chế độ "Chỉ duyệt xác nhận & Tính doanh số" để tránh đẩy lệnh thiếu kích thước xuống xưởng.'
+                        : 'Bạn vẫn có thể xác nhận phát lệnh nếu đây là hàng bán sẵn không cần đo đạc, hoặc hủy để Sale bổ sung kích thước trước.'}
+                    </div>
+                  </div>
+                }
+                style={{ borderRadius: 8 }}
+              />
+            )}
+
+            {approveModalMode === 'approve' && (
+              <div>
+                <Text strong style={{ display: 'block', marginBottom: 8 }}>Chọn hình thức phê duyệt đơn hàng:</Text>
+                <Radio.Group
+                  value={approveReleaseFlag}
+                  onChange={e => setApproveReleaseFlag(e.target.value)}
+                  style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}
+                >
+                  <div
+                    onClick={() => { if (canReleaseFulfillment) setApproveReleaseFlag(true) }}
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      cursor: canReleaseFulfillment ? 'pointer' : 'not-allowed',
+                      opacity: canReleaseFulfillment ? 1 : 0.6,
+                      border: `1.5px solid ${approveReleaseFlag ? '#16a34a' : '#e2e8f0'}`,
+                      background: approveReleaseFlag ? '#f0fdf4' : '#f8fafc',
+                    }}
+                  >
+                    <Radio value={true} disabled={!canReleaseFulfillment}>
+                      <Text strong>Duyệt đơn & Phát lệnh SX / Xuất kho luôn</Text>
+                    </Radio>
+                    <div style={{ marginLeft: 24, fontSize: 12, color: '#64748b' }}>
+                      {canReleaseFulfillment
+                        ? 'Đơn hàng đã đủ kích thước. Sau khi duyệt sẽ tự động sinh Phiếu xuất kho & Lệnh sản xuất (nếu đủ điều kiện tài chính).'
+                        : 'Cần có quyền "Phát lệnh Sản xuất & Xuất kho đơn hàng" để chọn chế độ này.'}
+                    </div>
+                  </div>
+
+                  <div
+                    onClick={() => setApproveReleaseFlag(false)}
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      border: `1.5px solid ${!approveReleaseFlag ? '#d97706' : '#e2e8f0'}`,
+                      background: !approveReleaseFlag ? '#fffbeb' : '#fff',
+                    }}
+                  >
+                    <Radio value={false}>
+                      <Text strong>Chỉ duyệt xác nhận & Tính doanh số (Chưa SX / Xuất kho)</Text>
+                    </Radio>
+                    <div style={{ marginLeft: 24, fontSize: 12, color: '#64748b' }}>
+                      Ghi nhận doanh số cho Sale & tạo công nợ ngay, chưa đẩy lệnh xuống Kho/Xưởng. Sale bổ sung kích thước không đổi giá trị sẽ không cần duyệt lại đơn.
+                    </div>
+                  </div>
+                </Radio.Group>
+              </div>
+            )}
+
+            {approveModalMode === 'release' && (
+              <Alert
+                type="info"
+                showIcon
+                message="Mở cổng Sản xuất & Xuất kho"
+                description="Sau khi xác nhận, hệ thống sẽ tự động tạo Phiếu xuất kho và Lệnh sản xuất (theo điều kiện cọc/thanh toán của đơn hàng)."
+                style={{ borderRadius: 8 }}
+              />
+            )}
+
+            {(approveModalMode === 'release' || approveReleaseFlag) && isModuleActive('production') && !approveTargetOrder.factory && (
+              <div>
+                <Text strong style={{ display: 'block', marginBottom: 6 }}>
+                  <ToolOutlined style={{ color: '#ea580c', marginRight: 6 }} />
+                  Chọn Nhà máy sản xuất <Text type="danger">*</Text>
+                </Text>
+                <Select
+                  style={{ width: '100%' }}
+                  placeholder="--- Chọn nhà máy sản xuất ---"
+                  options={factories.map(f => ({ label: f.name, value: f.id }))}
+                  value={approveFactoryId}
+                  onChange={val => setApproveFactoryId(val)}
+                />
+              </div>
+            )}
+
+            {(approveModalMode === 'release' || approveReleaseFlag) && approveTargetOrder.financial_status === 'unpaid' && (
+              <Alert
+                type="warning"
+                showIcon
+                message="Đơn hàng đang ở trạng thái Chờ thanh toán / Chờ cọc"
+                description="Đã mở cổng cho phép phát lệnh, nhưng Lệnh SX & Xuất kho chỉ tự động sinh khi đơn hàng ghi nhận đã đặt cọc, thanh toán đủ hoặc được duyệt xuất nợ."
+                style={{ borderRadius: 8 }}
+              />
+            )}
+          </div>
+        )}
       </Modal>
 
         <Modal
