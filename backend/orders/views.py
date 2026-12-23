@@ -39,6 +39,8 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         "approve": "orders.approve",
         "reject": "orders.approve",
         "cancel": "orders.cancel",
+        "export_excel": ["orders.export_pdf", "orders.export_excel", "finance.view"],
+        "export_accounting_excel": ["orders.export_pdf", "orders.export_excel", "finance.view"],
     }
 
     def get_queryset(self):
@@ -139,7 +141,7 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         return qs
 
     def list(self, request, *args, **kwargs):
-        qs = self.filter_queryset(self.get_queryset())
+        qs = self.filter_queryset(self.get_queryset()).prefetch_related("items__product", "payment_receipts")
         
         stats = qs.aggregate(
             total_pending=Count('id', filter=Q(status='pending')),
@@ -737,6 +739,54 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
             {"detail": "Đã gửi yêu cầu trình duyệt xuất kho nợ tới người duyệt!"},
             status=status.HTTP_201_CREATED,
         )
+
+    @action(detail=True, methods=["get"], url_path="export-excel")
+    def export_excel(self, request, pk=None):
+        """GET /api/orders/orders/{id}/export-excel/ — Xuất 1 đơn hàng ra Excel đúng mẫu."""
+        import re
+        from django.http import HttpResponse
+        from sales.excel_exporter import build_single_document_workbook
+
+        order = self.get_object()
+        xlsx_bytes = build_single_document_workbook(order, doc_type="order")
+        safe_code = re.sub(r"[^A-Za-z0-9_.-]+", "_", order.order_number or f"DonHang_{order.id}")
+        response = HttpResponse(
+            xlsx_bytes,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = f'attachment; filename="{safe_code}.xlsx"'
+        return response
+
+    @action(detail=False, methods=["get"], url_path="export-accounting-excel")
+    def export_accounting_excel(self, request):
+        """
+        GET /api/orders/orders/export-accounting-excel/?ids=1,2,3&include_details=1
+        Xuất bảng kê tổng hợp nhiều đơn hàng cho kế toán (+ từng sheet đơn chi tiết đúng mẫu).
+        """
+        from django.http import HttpResponse
+        from django.utils import timezone
+        from sales.excel_exporter import build_accounting_orders_workbook
+
+        qs = self.filter_queryset(self.get_queryset()).prefetch_related("items__product", "payment_receipts")
+        ids_param = (request.query_params.get("ids") or "").strip()
+        if ids_param:
+            ids_list = [int(x.strip()) for x in ids_param.split(",") if x.strip().isdigit()]
+            if ids_list:
+                qs = qs.filter(id__in=ids_list)
+
+        include_details = str(request.query_params.get("include_details", "1")).lower() not in ("0", "false", "no")
+        xlsx_bytes = build_accounting_orders_workbook(
+            qs,
+            company=getattr(request.user, "company", None),
+            include_detail_sheets=include_details,
+        )
+        date_tag = timezone.localdate().strftime("%Y%m%d")
+        response = HttpResponse(
+            xlsx_bytes,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = f'attachment; filename="BangKe_DonHang_{date_tag}.xlsx"'
+        return response
 
     def perform_destroy(self, instance):
         if instance.payment_receipts.exists():

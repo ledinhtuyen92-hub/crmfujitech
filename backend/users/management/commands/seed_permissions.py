@@ -35,6 +35,7 @@ PERMISSIONS = [
     {"code": "sales.require_approval", "name": "Bắt buộc trình duyệt (không cho gửi trực tiếp)", "module": "sales"},
     {"code": "sales.require_customer_signature", "name": "Bắt buộc khách ký xác nhận", "module": "sales"},
     {"code": "sales.export_pdf", "name": "Xuất PDF báo giá", "module": "sales"},
+    {"code": "sales.export_excel", "name": "Xuất Excel báo giá", "module": "sales"},
     {"code": "sales.view_all", "name": "Xem tất cả báo giá (không giới hạn bởi phòng ban/người tạo)", "module": "sales"},
 
     # ── Orders (Đơn hàng) ─────────────────────────────────────────
@@ -46,6 +47,7 @@ PERMISSIONS = [
     {"code": "orders.require_approval", "name": "Bắt buộc duyệt đơn", "module": "orders"},
     {"code": "orders.cancel", "name": "Hủy đơn hàng", "module": "orders"},
     {"code": "orders.export_pdf", "name": "Xuất PDF đơn hàng", "module": "orders"},
+    {"code": "orders.export_excel", "name": "Xuất Excel đơn hàng & Bảng kê kế toán", "module": "orders"},
     {"code": "orders.view_all", "name": "Xem tất cả đơn hàng (không giới hạn bởi người tạo)", "module": "orders"},
 
     # ── Products (Sản phẩm & Dịch vụ) ─────────────────────────────

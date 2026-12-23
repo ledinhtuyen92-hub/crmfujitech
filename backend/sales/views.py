@@ -32,6 +32,7 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         "partial_update": ["sales.create", "sales.edit"],
         "destroy": "sales.delete",
         "create_order": ["sales.view", "sales.create", "sales.edit"],
+        "export_excel": ["sales.export_pdf", "sales.export_excel"],
     }
 
     def get_queryset(self):
@@ -465,6 +466,27 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
             "public_token": quotation.public_token,
             "public_link_expires_at": quotation.public_link_expires_at
         }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=["get"], url_path="export-excel")
+    def export_excel(self, request, pk=None):
+        """GET /api/sales/quotations/{id}/export-excel/ — Xuất 1 báo giá ra Excel đúng mẫu."""
+        import re
+        from django.http import HttpResponse
+        from rest_framework.exceptions import PermissionDenied
+        from .excel_exporter import build_single_document_workbook
+
+        quotation = self.get_object()
+        if not self.check_object_permission(request.user, quotation):
+            raise PermissionDenied("Bạn không có quyền xuất Excel báo giá này.")
+
+        xlsx_bytes = build_single_document_workbook(quotation, doc_type="quotation")
+        safe_code = re.sub(r"[^A-Za-z0-9_.-]+", "_", quotation.quotation_number or f"BaoGia_{quotation.id}")
+        response = HttpResponse(
+            xlsx_bytes,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = f'attachment; filename="{safe_code}.xlsx"'
+        return response
 
 
 class QuotationItemViewSet(viewsets.ModelViewSet):
