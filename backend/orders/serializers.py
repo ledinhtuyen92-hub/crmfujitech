@@ -96,6 +96,9 @@ class OrderSerializer(serializers.ModelSerializer):
     factory_name = serializers.CharField(source="factory.name", read_only=True, default=None)
     total_quantity = serializers.SerializerMethodField()
     linked_documents = serializers.SerializerMethodField()
+    fulfillment_released_by_name = serializers.CharField(source="fulfillment_released_by.full_name", read_only=True, default=None)
+    missing_dimensions_items = serializers.SerializerMethodField()
+    has_missing_dimensions = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -140,6 +143,12 @@ class OrderSerializer(serializers.ModelSerializer):
             "discount_total",
             "total_amount",
             "approved_at",
+            "is_fulfillment_released",
+            "fulfillment_released_at",
+            "fulfillment_released_by",
+            "fulfillment_released_by_name",
+            "missing_dimensions_items",
+            "has_missing_dimensions",
             "custom_data",
             "items",
             "created_at",
@@ -161,6 +170,8 @@ class OrderSerializer(serializers.ModelSerializer):
             "paid_amount", "remaining_debt",
             "customer_name", "customer_phone", "customer_address",
             "created_by_name", "approved_by_name", "approved_at",
+            "is_fulfillment_released", "fulfillment_released_at", "fulfillment_released_by",
+            "fulfillment_released_by_name", "missing_dimensions_items", "has_missing_dimensions",
             "items", "created_at", "updated_at", "company_info", "customer_info", "quotation_detail",
             "has_pending_credit_request",
             "payment_milestones",
@@ -310,8 +321,16 @@ class OrderSerializer(serializers.ModelSerializer):
         except Exception:
             return False
 
+    def get_missing_dimensions_items(self, obj):
+        return obj.missing_dimensions_items
+
+    def get_has_missing_dimensions(self, obj):
+        return obj.has_missing_dimensions
+
     def get_needs_export_request(self, obj):
         if obj.status != "approved":
+            return False
+        if not getattr(obj, "is_fulfillment_released", True):
             return False
         # Nếu module kho vận không bật, không cần xuất kho
         if not self._is_inventory_active(obj):

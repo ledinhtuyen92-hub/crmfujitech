@@ -37,6 +37,7 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         "partial_update": ["orders.create", "orders.edit"],
         "destroy": ["orders.create", "orders.delete"],
         "approve": "orders.approve",
+        "release_fulfillment": "orders.release_fulfillment",
         "reject": "orders.approve",
         "cancel": "orders.cancel",
         "export_excel": ["orders.view", "delivery.shipper"],
@@ -110,6 +111,8 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
                 status="approved",
                 financial_status__in=["fully_paid", "deposit_paid", "credit_approved"]
             ).filter(~Exists(active_exports), Exists(rejected_exports))
+        elif export_status == "pending_release":
+            qs = qs.filter(status="approved", is_fulfillment_released=False)
         elif export_status == "pending_export":
             from inventory.models import InventoryTransaction
             from django.db.models import Exists, OuterRef
@@ -147,6 +150,7 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
             total_pending=Count('id', filter=Q(status='pending')),
             total_approved=Count('id', filter=Q(status='approved')),
             total_completed=Count('id', filter=Q(status='completed')),
+            total_pending_release=Count('id', filter=Q(status='approved', is_fulfillment_released=False)),
             total_revenue=Sum('total_amount', filter=Q(status__in=['approved', 'completed']))
         )
         
@@ -200,6 +204,14 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         initial_status = "pending" if require_approval else "approved"
         
         serializer.validated_data["status"] = initial_status
+        if initial_status == "approved":
+            raw_release = self.request.data.get("release_fulfillment", True)
+            release_flag = raw_release.lower() not in ("false", "0", "no") if isinstance(raw_release, str) else bool(raw_release)
+            serializer.validated_data["is_fulfillment_released"] = release_flag
+            if release_flag:
+                from django.utils import timezone
+                serializer.validated_data["fulfillment_released_at"] = timezone.now()
+                serializer.validated_data["fulfillment_released_by"] = user
         
         order = serializer.save(
             company=company,
@@ -258,8 +270,70 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         user = self.request.user
         require_approval = user.role and user.role.permissions.filter(code="orders.require_approval").exists()
 
+        # Kiểm tra xem đây có phải là cập nhật thông số kỹ thuật / kích thước an toàn trên đơn "Chờ phát lệnh SX/Kho"
+        is_safe_technical_edit = False
+        if (
+            old_status == Order.STATUS_APPROVED
+            and not getattr(instance, "is_fulfillment_released", True)
+            and not instance.production_orders.exists()
+        ):
+            from inventory.models import InventoryTransaction
+            has_active_export = InventoryTransaction.objects.filter(
+                reference_order=instance,
+                type=InventoryTransaction.TYPE_EXPORT,
+            ).exclude(status=InventoryTransaction.STATUS_REJECTED).exists()
+
+            if not has_active_export:
+                customer_changed = (
+                    "customer" in serializer.validated_data
+                    and serializer.validated_data["customer"] != instance.customer
+                )
+                money_changed = False
+                for m_field in ("total_amount", "subtotal", "discount_total", "vat_rate", "vat_amount", "shipping_fee", "installation_fee"):
+                    if m_field in serializer.validated_data:
+                        old_v = float(getattr(instance, m_field) or 0)
+                        new_v = float(serializer.validated_data[m_field] or 0)
+                        if abs(old_v - new_v) >= 0.01:
+                            money_changed = True
+                            break
+
+                items_changed = False
+                raw_items = self.request.data.get("items")
+                if raw_items is not None and isinstance(raw_items, list):
+                    def _commercial_sig_db(it):
+                        return (
+                            it.product_id,
+                            str(it.item_type or "product"),
+                            str(it.product_name or "").strip(),
+                            int(it.quantity or 1),
+                            round(float(it.unit_price or 0), 2),
+                            round(float(it.discount_percent or 0), 2),
+                        )
+
+                    def _commercial_sig_payload(it):
+                        p_val = it.get("product")
+                        p_id = p_val if isinstance(p_val, int) else None
+                        return (
+                            p_id,
+                            str(it.get("item_type") or "product"),
+                            str(it.get("product_name") or "Sản phẩm").strip(),
+                            int(it.get("quantity") or 1),
+                            round(float(it.get("unit_price") or 0), 2),
+                            round(float(it.get("discount_percent") or 0), 2),
+                        )
+
+                    old_sigs = [_commercial_sig_db(x) for x in instance.items.all().order_by("id")]
+                    new_sigs = [_commercial_sig_payload(x) for x in raw_items]
+                    if old_sigs != new_sigs:
+                        items_changed = True
+
+                if not customer_changed and not money_changed and not items_changed:
+                    is_safe_technical_edit = True
+
         if old_status in ["pending", "rejected", "approved"]:
-            if require_approval:
+            if is_safe_technical_edit:
+                serializer.validated_data["status"] = "approved"
+            elif require_approval:
                 serializer.validated_data["status"] = "pending"
             else:
                 serializer.validated_data["status"] = "approved"
@@ -331,7 +405,40 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
             order.custom_data = custom_d
             order.save(update_fields=["custom_data"])
 
-        if old_status in ["pending", "rejected", "approved"]:
+        if is_safe_technical_edit:
+            # Cập nhật kỹ thuật không đổi giá trị trên đơn Chờ phát lệnh: không hủy/tạo lại ApprovalRequest, chỉ báo Giám đốc
+            try:
+                from django.db.models import Q
+                from users.models import User
+                from notifications.models import Notification
+                from notifications.utils import create_notification
+
+                user_display = getattr(self.request.user, 'full_name', '') or self.request.user.username
+                recipients = User.objects.filter(
+                    company=order.company,
+                    is_active=True,
+                ).filter(
+                    Q(is_company_admin=True)
+                    | Q(role__permissions__code__in=["orders.approve", "orders.release_fulfillment"])
+                ).exclude(id=self.request.user.id).distinct()
+
+                for rec in recipients:
+                    create_notification(
+                        company=order.company,
+                        recipient=rec,
+                        notif_type=Notification.TYPE_SYSTEM_UPDATE,
+                        title=f"Đơn {order.order_number} đã cập nhật thông số",
+                        message=(
+                            f"{user_display} vừa cập nhật kích thước/thông số đơn {order.order_number} "
+                            f"(giá trị đơn không đổi). Mời kiểm tra để Phát lệnh SX & Xuất kho."
+                        ),
+                        link="/orders",
+                        sender=self.request.user,
+                    )
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"Failed notifying release approvers for {order.order_number}: {e}")
+        elif old_status in ["pending", "rejected", "approved"]:
             from approvals.models import ApprovalRequest, ApprovalStep
             from django.contrib.contenttypes.models import ContentType
             ct = ContentType.objects.get_for_model(order)
@@ -375,7 +482,8 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         """
         POST /api/orders/{id}/approve/
         Duyệt đơn hàng — chỉ user có quyền orders.approve.
-        Tự động trigger xuất kho sau khi duyệt.
+        - release_fulfillment=True (mặc định): duyệt và mở cổng Xuất kho & Sản xuất luôn.
+        - release_fulfillment=False: chỉ duyệt xác nhận đơn & tính doanh số Sale, giữ cổng SX/Kho đóng.
         """
         order = self.get_object()
 
@@ -383,6 +491,21 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         if not request.user.is_company_admin and not request.user.has_perm_code("orders.approve"):
             return Response(
                 {"detail": "Bạn không có quyền duyệt đơn hàng."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        raw_release = request.data.get("release_fulfillment", True)
+        if isinstance(raw_release, str):
+            release_fulfillment = raw_release.lower() not in ("false", "0", "no")
+        else:
+            release_fulfillment = bool(raw_release)
+
+        if release_fulfillment and not request.user.is_superuser and not request.user.has_perm_code("orders.release_fulfillment"):
+            return Response(
+                {
+                    "detail": "Bạn chưa được cấp quyền 'Phát lệnh Sản xuất & Xuất kho đơn hàng'. "
+                              "Vui lòng chỉ chọn chế độ 'Duyệt xác nhận & Tính doanh số'."
+                },
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -394,9 +517,10 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
                 
                 # Vẫn giữ lại cho compatibility nếu cần
                 order._factory_id = factory_id
-                order.custom_data["factory_id"] = factory_id
+                if isinstance(order.custom_data, dict):
+                    order.custom_data["factory_id"] = factory_id
                 
-            order.approve(approved_by_user=request.user)
+            order.approve(approved_by_user=request.user, release_fulfillment=release_fulfillment)
             from approvals.models import ApprovalRequest, ApprovalStep
             from django.contrib.contenttypes.models import ContentType
             ct = ContentType.objects.get_for_model(order)
@@ -407,6 +531,57 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
                 req.steps.filter(status=ApprovalStep.STATUS_PENDING).update(status=ApprovalStep.STATUS_APPROVED, acted_by=request.user)
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            OrderSerializer(order, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @action(detail=True, methods=["post"], url_path="release_fulfillment")
+    def release_fulfillment(self, request, pk=None):
+        """
+        POST /api/orders/{id}/release_fulfillment/
+        Phát lệnh Sản xuất & Xuất kho cho đơn hàng đã duyệt (trước đó đang giữ ở trạng thái Chờ phát lệnh).
+        """
+        order = self.get_object()
+
+        can_release = (
+            request.user.is_superuser
+            or request.user.has_perm_code("orders.release_fulfillment")
+        )
+        if not can_release:
+            return Response(
+                {"detail": "Bạn không có quyền phát lệnh Sản xuất & Xuất kho."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if order.status not in [Order.STATUS_APPROVED, Order.STATUS_COMPLETED]:
+            return Response(
+                {"detail": "Đơn hàng phải ở trạng thái Đã duyệt mới có thể phát lệnh Sản xuất & Xuất kho."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        from django.utils import timezone
+        factory_id = request.data.get("factory_id")
+        if factory_id:
+            order.factory_id = factory_id
+            order._factory_id = factory_id
+            if isinstance(order.custom_data, dict):
+                order.custom_data["factory_id"] = factory_id
+
+        order.is_fulfillment_released = True
+        order.fulfillment_released_at = timezone.now()
+        order.fulfillment_released_by = request.user
+        update_fields = [
+            "is_fulfillment_released", "fulfillment_released_at",
+            "fulfillment_released_by", "updated_at", "custom_data",
+        ]
+        if factory_id:
+            update_fields.append("factory")
+        order.save(update_fields=update_fields)
+
+        from orders.signals import check_and_trigger_mo_gate
+        check_and_trigger_mo_gate(order)
 
         return Response(
             OrderSerializer(order, context={"request": request}).data,

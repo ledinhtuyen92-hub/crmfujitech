@@ -142,6 +142,27 @@ class ApprovalRequestViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
 
         # Kiểm tra quyền duyệt
         user = request.user
+        ct_model = approval_req.content_type.model
+        release_fulfillment = request.data.get("release_fulfillment", True)
+        if isinstance(release_fulfillment, str):
+            release_fulfillment = release_fulfillment.lower() not in ("false", "0", "no")
+
+        if (
+            ct_model == "order"
+            and bool(release_fulfillment)
+            and hasattr(approval_req.content_object, "status")
+            and approval_req.content_object.status == "pending"
+            and not user.is_superuser
+            and not user.has_perm_code("orders.release_fulfillment")
+        ):
+            return Response(
+                {
+                    "detail": "Bạn chưa được cấp quyền 'Phát lệnh Sản xuất & Xuất kho đơn hàng'. "
+                              "Vui lòng chọn chế độ 'Chỉ duyệt xác nhận & Tính doanh số'."
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         can_approve = False
         if step.approver_user == user:
             can_approve = True
@@ -176,13 +197,21 @@ class ApprovalRequestViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
             approval_req.save()
             # Notify the linked object
             factory_id = request.data.get("factory_id")
+            release_fulfillment = request.data.get("release_fulfillment", True)
+            if isinstance(release_fulfillment, str):
+                release_fulfillment = release_fulfillment.lower() not in ("false", "0", "no")
             import logging
             logger = logging.getLogger(__name__)
-            logger.error(f"====== APPROVE STEP RECEIVED FACTORY_ID: {factory_id} ======")
+            logger.error(f"====== APPROVE STEP RECEIVED FACTORY_ID: {factory_id} | release_fulfillment={release_fulfillment} ======")
             
             if hasattr(approval_req.content_object, 'handle_approval_result'):
                 try:
-                    approval_req.content_object.handle_approval_result('approved', acted_by=user, factory_id=factory_id)
+                    approval_req.content_object.handle_approval_result(
+                        'approved',
+                        acted_by=user,
+                        factory_id=factory_id,
+                        release_fulfillment=bool(release_fulfillment),
+                    )
                 except TypeError as e:
                     logger.error(f"TypeError when calling handle_approval_result with factory_id: {e}")
                     approval_req.content_object.handle_approval_result('approved')
@@ -218,6 +247,27 @@ class ApprovalRequestViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
 
         # Kiểm tra quyền duyệt
         user = request.user
+        ct_model = approval_req.content_type.model
+        release_fulfillment = request.data.get("release_fulfillment", True)
+        if isinstance(release_fulfillment, str):
+            release_fulfillment = release_fulfillment.lower() not in ("false", "0", "no")
+
+        if (
+            ct_model == "order"
+            and bool(release_fulfillment)
+            and hasattr(approval_req.content_object, "status")
+            and approval_req.content_object.status == "pending"
+            and not user.is_superuser
+            and not user.has_perm_code("orders.release_fulfillment")
+        ):
+            return Response(
+                {
+                    "detail": "Bạn chưa được cấp quyền 'Phát lệnh Sản xuất & Xuất kho đơn hàng'. "
+                              "Vui lòng chọn chế độ 'Chỉ duyệt xác nhận & Tính doanh số'."
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         can_approve = False
         if step.approver_user == user:
             can_approve = True

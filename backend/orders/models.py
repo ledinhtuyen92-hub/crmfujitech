@@ -189,6 +189,25 @@ class Order(models.Model):
         blank=True,
         verbose_name="Thời điểm duyệt",
     )
+    is_fulfillment_released = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Đã phát lệnh SX & Xuất kho",
+        help_text="Nếu False, đơn hàng mới chỉ duyệt xác nhận & tính doanh số, chưa kích hoạt Xuất kho / Sản xuất.",
+    )
+    fulfillment_released_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Thời điểm phát lệnh SX & Kho",
+    )
+    fulfillment_released_by = models.ForeignKey(
+        "users.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="released_orders",
+        verbose_name="Người phát lệnh SX & Kho",
+    )
     custom_data = models.JSONField(
         default=dict,
         blank=True,
@@ -279,17 +298,65 @@ class Order(models.Model):
                 return True
         return False
 
-    def approve(self, approved_by_user):
+    @property
+    def missing_dimensions_items(self):
+        """
+        Tự động phát hiện các dòng sản phẩm chính đang bị thiếu kích thước Cao / Rộng (<= 0).
+        Loại trừ: dịch vụ, dòng phụ kiện (is_custom_size=True / is_accessory=True), danh mục phụ kiện (is_sales_target=False).
+        """
+        missing = []
+        for idx, item in enumerate(self.items.select_related("product", "product__category").all(), start=1):
+            if item.item_type != OrderItem.ITEM_TYPE_PRODUCT:
+                continue
+            cd = item.custom_data if isinstance(item.custom_data, dict) else {}
+            if cd.get("is_custom_size") is True or cd.get("is_accessory") is True:
+                continue
+            if item.product:
+                if getattr(item.product, "product_type", None) == "service":
+                    continue
+                if getattr(item.product, "category", None) and item.product.category.is_sales_target is False:
+                    continue
+            h = float(item.height or 0)
+            w = float(item.width or 0)
+            length_val = float(item.length or 0)
+            if (h <= 0 or w <= 0) and length_val <= 0:
+                symbol = cd.get("symbol") or ""
+                label = f"{item.product_name}" + (f" ({symbol})" if symbol else f" (dòng #{idx})")
+                missing.append({
+                    "id": item.id,
+                    "product_name": item.product_name,
+                    "symbol": symbol,
+                    "label": label,
+                })
+        return missing
+
+    @property
+    def has_missing_dimensions(self) -> bool:
+        return len(self.missing_dimensions_items) > 0
+
+    def approve(self, approved_by_user, release_fulfillment=True):
         """
         Duyệt đơn hàng — chỉ gọi từ API view sau khi kiểm tra quyền.
-        Tự động set approved_by, approved_at và trigger xuất kho.
+        Nếu release_fulfillment=True (mặc định): mở cổng phát lệnh Xuất kho & Sản xuất.
+        Nếu release_fulfillment=False: chỉ xác nhận đơn & tính doanh số, giữ cổng SX/Kho đóng.
         """
         if self.status != self.STATUS_PENDING:
             raise ValueError("Chỉ có thể duyệt đơn đang ở trạng thái 'Chờ duyệt'.")
         self.status = self.STATUS_APPROVED
         self.approved_by = approved_by_user
         self.approved_at = timezone.now()
-        self.save(update_fields=["status", "approved_by", "approved_at", "updated_at", "custom_data"])
+        self.is_fulfillment_released = bool(release_fulfillment)
+        if self.is_fulfillment_released:
+            self.fulfillment_released_at = timezone.now()
+            self.fulfillment_released_by = approved_by_user
+        else:
+            self.fulfillment_released_at = None
+            self.fulfillment_released_by = None
+        self.save(update_fields=[
+            "status", "approved_by", "approved_at",
+            "is_fulfillment_released", "fulfillment_released_at", "fulfillment_released_by",
+            "updated_at", "custom_data",
+        ])
         
         # Tự động khởi tạo Công nợ / Kỳ thanh toán
         self.generate_payment_milestones()
@@ -333,7 +400,7 @@ class Order(models.Model):
             except Exception:
                 pass
 
-    def handle_approval_result(self, approval_status, acted_by=None, factory_id=None):
+    def handle_approval_result(self, approval_status, acted_by=None, factory_id=None, release_fulfillment=True):
         if approval_status == "approved":
             if self.status == self.STATUS_PENDING:
                 # Nếu được truyền factory_id từ người duyệt, cập nhật vào đơn hàng
@@ -345,7 +412,7 @@ class Order(models.Model):
                         self.save(update_fields=["factory", "updated_at"])
                     except Exception:
                         pass
-                self.approve(approved_by_user=acted_by)
+                self.approve(approved_by_user=acted_by, release_fulfillment=release_fulfillment)
             else:
                 if self.financial_status != self.FIN_STATUS_FULLY_PAID:
                     self.financial_status = self.FIN_STATUS_CREDIT_APPROVED

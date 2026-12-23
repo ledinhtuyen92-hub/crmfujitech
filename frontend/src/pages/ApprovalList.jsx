@@ -1,5 +1,5 @@
-import { CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, EyeOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, AuditOutlined, EditOutlined, BarChartOutlined } from '@ant-design/icons'
-import { Alert, Badge, Button, Card, Col, Divider, Form, Input, Modal, Row, Select, Space, Table, Tag, Tooltip, Typography, message, Tabs, Steps, List, Collapse } from 'antd'
+import { CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, EyeOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, AuditOutlined, EditOutlined, BarChartOutlined, WarningOutlined } from '@ant-design/icons'
+import { Alert, Badge, Button, Card, Col, Divider, Form, Input, Modal, Radio, Row, Select, Space, Table, Tag, Tooltip, Typography, message, Tabs, Steps, List, Collapse } from 'antd'
 import dayjs from 'dayjs'
 import React, { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
@@ -19,6 +19,7 @@ const statusConfig = {
 export default function ApprovalList() {
   const { user, hasPermission, isCompanyAdmin } = useAuth()
   const canDelete = isCompanyAdmin || user?.is_superuser || hasPermission('approvals.delete')
+  const canReleaseFulfillment = hasPermission('orders.release_fulfillment')
 
   const [activeTab, setActiveTab] = useState('to_approve')
   const [requests, setRequests] = useState([])
@@ -40,10 +41,13 @@ export default function ApprovalList() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
 
-  // Factory selection for order approvals
+  // Factory selection & fulfillment release for order approvals
   const [factories, setFactories] = useState([])
   const [selectedFactoryId, setSelectedFactoryId] = useState(null)
   const [needsFactory, setNeedsFactory] = useState(false)
+  const [isOrderApproval, setIsOrderApproval] = useState(false)
+  const [releaseFulfillment, setReleaseFulfillment] = useState(true)
+  const [missingDimItems, setMissingDimItems] = useState([])
 
   const fetchRequests = useCallback(async () => {
     setLoading(true)
@@ -68,12 +72,21 @@ export default function ApprovalList() {
     setComment('')
     setSelectedFactoryId(null)
     setNeedsFactory(false)
+    setIsOrderApproval(false)
+    setReleaseFulfillment(true)
+    setMissingDimItems([])
 
-    // Kiểm tra nếu là duyệt đơn hàng chưa có nhà máy
-    if (type === 'approve' && req.title?.toLowerCase().includes('đơn hàng')) {
+    // Kiểm tra nếu là duyệt đơn hàng chưa có nhà máy hoặc thiếu kích thước
+    if (type === 'approve' && (req.content_type === 'order' || req.title?.toLowerCase().includes('đơn hàng')) && !req.title?.startsWith('Duyệt xuất kho nợ')) {
       try {
         const orderRes = await api.get(`/orders/orders/${req.object_id}/`)
         const order = orderRes.data
+        setIsOrderApproval(true)
+        const missing = order.missing_dimensions_items || []
+        setMissingDimItems(missing)
+        if (!canReleaseFulfillment || missing.length > 0) {
+          setReleaseFulfillment(false)
+        }
         if (!order.factory) {
           setNeedsFactory(true)
           if (factories.length === 0) {
@@ -90,7 +103,8 @@ export default function ApprovalList() {
   }
 
   const handleAction = async () => {
-    if (needsFactory && actionType === 'approve' && !selectedFactoryId) {
+    const requireFactoryNow = needsFactory && actionType === 'approve' && (!isOrderApproval || releaseFulfillment)
+    if (requireFactoryNow && !selectedFactoryId) {
       message.error('Vui lòng chọn nhà máy sản xuất cho đơn hàng này.')
       return
     }
@@ -100,7 +114,8 @@ export default function ApprovalList() {
       await api.post(`/approvals/requests/${selectedReq.id}/${endpoint}/`, {
         step_id: selectedStepId,
         comment,
-        ...(needsFactory && selectedFactoryId ? { factory_id: selectedFactoryId } : {})
+        ...(isOrderApproval && actionType === 'approve' ? { release_fulfillment: releaseFulfillment } : {}),
+        ...(requireFactoryNow && selectedFactoryId ? { factory_id: selectedFactoryId } : {})
       })
       message.success(`Đã ${actionType === 'approve' ? 'duyệt' : 'từ chối'} thành công.`)
       setModalVisible(false)
@@ -473,13 +488,80 @@ export default function ApprovalList() {
         onCancel={() => setModalVisible(false)}
         onOk={handleAction}
         confirmLoading={processing}
-        okText={actionType === 'approve' ? 'Duyệt' : 'Từ chối'}
-        okButtonProps={{ danger: actionType === 'reject', style: actionType === 'approve' ? { background: '#16a34a' } : {} }}
+        okText={actionType === 'approve' ? (isOrderApproval && !releaseFulfillment ? 'Duyệt xác nhận & Tính doanh số' : 'Duyệt') : 'Từ chối'}
+        okButtonProps={{
+          danger: actionType === 'reject',
+          style: actionType === 'approve'
+            ? {
+                background: isOrderApproval && !releaseFulfillment ? '#d97706' : '#16a34a',
+                borderColor: isOrderApproval && !releaseFulfillment ? '#d97706' : '#16a34a',
+              }
+            : {},
+        }}
+        width={isOrderApproval && actionType === 'approve' ? 560 : 480}
       >
-        {needsFactory && actionType === 'approve' && (
+        {isOrderApproval && actionType === 'approve' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
+            {missingDimItems.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                icon={<WarningOutlined />}
+                message="Phát hiện sản phẩm chưa đủ kích thước Cao / Rộng"
+                description={
+                  <div>
+                    <ul style={{ margin: '4px 0 4px', paddingLeft: 18 }}>
+                      {missingDimItems.map((it, idx) => <li key={it.id || idx}><b>{it.label}</b></li>)}
+                    </ul>
+                    <span>Mặc định chọn giữ đơn ở chế độ Chỉ xác nhận & Tính doanh số (chưa phát lệnh SX/Kho).</span>
+                  </div>
+                }
+                style={{ borderRadius: 8 }}
+              />
+            )}
+            <Radio.Group
+              value={releaseFulfillment}
+              onChange={e => setReleaseFulfillment(e.target.value)}
+              style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 8 }}
+            >
+              <div
+                onClick={() => { if (canReleaseFulfillment) setReleaseFulfillment(true) }}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  cursor: canReleaseFulfillment ? 'pointer' : 'not-allowed',
+                  opacity: canReleaseFulfillment ? 1 : 0.6,
+                  border: `1.5px solid ${releaseFulfillment ? '#16a34a' : '#e2e8f0'}`,
+                  background: releaseFulfillment ? '#f0fdf4' : '#f8fafc',
+                }}
+              >
+                <Radio value={true} disabled={!canReleaseFulfillment}><Text strong>Duyệt đơn & Phát lệnh SX / Xuất kho luôn</Text></Radio>
+                {!canReleaseFulfillment && (
+                  <div style={{ marginLeft: 24, fontSize: 12, color: '#64748b' }}>
+                    Cần có quyền "Phát lệnh Sản xuất & Xuất kho đơn hàng" để phát lệnh ngay.
+                  </div>
+                )}
+              </div>
+              <div
+                onClick={() => setReleaseFulfillment(false)}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  border: `1.5px solid ${!releaseFulfillment ? '#d97706' : '#e2e8f0'}`,
+                  background: !releaseFulfillment ? '#fffbeb' : '#fff',
+                }}
+              >
+                <Radio value={false}><Text strong>Chỉ duyệt xác nhận & Tính doanh số (Chưa SX / Xuất kho)</Text></Radio>
+              </div>
+            </Radio.Group>
+          </div>
+        )}
+        {needsFactory && actionType === 'approve' && (!isOrderApproval || releaseFulfillment) && (
           <div style={{ marginBottom: 16, padding: '12px 16px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8 }}>
             <Text strong style={{ color: '#b45309', display: 'block', marginBottom: 8 }}>
-              ⚠️ Đơn hàng này chưa được chọn nhà máy sản xuất
+              <WarningOutlined style={{ marginRight: 6 }} />
+              Đơn hàng này chưa được chọn nhà máy sản xuất
             </Text>
             <Text type="secondary" style={{ fontSize: 13, display: 'block', marginBottom: 10 }}>
               Vui lòng chọn nhà máy để hệ thống tự động tạo lệnh sản xuất sau khi duyệt.
