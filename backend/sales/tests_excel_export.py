@@ -53,12 +53,14 @@ class ExcelExportTests(TestCase):
         self.role_acc = Role.objects.create(company=self.company, name="Kế toán")
         self.role_acc.permissions.set(
             Permission.objects.filter(
-                code__in=["sales.view", "sales.export_excel", "orders.view", "orders.view_all", "finance.view"]
+                code__in=["sales.view", "sales.export_excel", "orders.view", "orders.view_all", "orders.export_excel", "finance.view"]
             )
         )
-        self.role_no_export = Role.objects.create(company=self.company, name="NV Xem")
+        self.role_no_export = Role.objects.create(company=self.company, name="NV Không Quyền Excel")
         self.role_no_export.permissions.set(
-            Permission.objects.filter(code__in=["sales.view", "orders.view", "orders.view_all"])
+            Permission.objects.filter(
+                code__in=["sales.view", "sales.export_pdf", "orders.view", "orders.view_all", "orders.export_pdf", "finance.view"]
+            )
         )
 
         self.user_acc = User.objects.create_user(
@@ -75,6 +77,7 @@ class ExcelExportTests(TestCase):
             password="Password@123",
             company=self.company,
             role=self.role_no_export,
+            is_company_admin=True,
             full_name="NV Xem Test",
         )
 
@@ -272,6 +275,74 @@ class ExcelExportTests(TestCase):
         resp_o = self.client.get(f"/api/orders/orders/{self.order.id}/export-excel/")
         resp_b = self.client.get("/api/orders/orders/export-accounting-excel/")
         self.assertEqual(resp_q.status_code, 403)
-        self.assertEqual(resp_o.status_code, 403)
+        # Ai xem được chi tiết đơn hàng thì đều xuất được Excel đơn lẻ đó
+        self.assertEqual(resp_o.status_code, 200)
+        # Bảng kê nhiều đơn hàng vẫn khóa theo quyền orders.export_excel
         self.assertEqual(resp_b.status_code, 403)
+
+    def test_simple_portrait_template_and_layout_row_formulas(self):
+        portrait_snap = {
+            "code": "simple_portrait",
+            "layout_style": "modern_navy",
+            "layout_config": {
+                "paper_orientation": "portrait",
+                "theme_color": "#059669",
+                "table_style": "classic_border",
+                "blocks": [
+                    {"id": "h1", "type": "header_logo", "props": {"logoUrl": "{{company_logo}}"}},
+                    {"id": "t1", "type": "title", "props": {"title": "BÁO GIÁ ĐƠN GIẢN"}},
+                    {"id": "c1", "type": "customer_info", "props": {"columns": 2}},
+                    {
+                        "id": "p1",
+                        "type": "product_table",
+                        "props": {
+                            "columns": ["stt", "name", "unit", "qty", "price", "total"],
+                            "enableProductImage": False,
+                        },
+                    },
+                    {"id": "lr1", "type": "layout_row", "props": {"columns": 2}},
+                    {"id": "pay1", "type": "payment_progress", "parentId": "lr1_col_0", "props": {"showPaidAndDebt": True}},
+                    {"id": "tot1", "type": "totals", "parentId": "lr1_col_1", "props": {"showSubtotal": True, "showVAT": True, "showWords": True}},
+                ],
+            },
+        }
+        q_portrait = Quotation.objects.create(
+            company=self.company,
+            quotation_number="FT-BG-PORTRAIT",
+            customer=self.customer,
+            created_by=self.user_acc,
+            subtotal=3500000,
+            vat_rate=10,
+            vat_amount=350000,
+            total_amount=3850000,
+            payment_terms_schedule=[{"title": "Đợt 1", "percentage": 50}, {"title": "Đợt 2", "percentage": 50}],
+            custom_data={"template_snapshot": portrait_snap},
+        )
+        QuotationItem.objects.create(
+            quotation=q_portrait,
+            product=self.product,
+            item_type="product",
+            product_name="Cửa Composite Cao Cấp",
+            quantity=1,
+            unit_price=3500000,
+            line_total=3500000,
+            custom_data={"unit": "bộ"},
+        )
+
+        self.client.force_authenticate(user=self.user_acc)
+        resp = self.client.get(f"/api/sales/quotations/{q_portrait.id}/export-excel/")
+        self.assertEqual(resp.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(resp.content), data_only=False)
+        ws = wb.active
+        self.assertEqual(ws.page_setup.orientation, ws.ORIENTATION_PORTRAIT)
+        self.assertEqual(ws.max_column, 6)
+        formula_values = [
+            cell.value
+            for row in ws.iter_rows()
+            for cell in row
+            if isinstance(cell.value, str) and cell.value.startswith("=")
+        ]
+        # Verify payment_progress inside lr1_col_0 still receives live formulas referencing totals in lr1_col_1
+        self.assertTrue(any("*50/100" in v for v in formula_values))
+        self.assertTrue(any(v.startswith("=MAX(0,") for v in formula_values))
 

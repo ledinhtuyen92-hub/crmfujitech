@@ -47,7 +47,7 @@ PERMISSIONS = [
     {"code": "orders.require_approval", "name": "Bắt buộc duyệt đơn", "module": "orders"},
     {"code": "orders.cancel", "name": "Hủy đơn hàng", "module": "orders"},
     {"code": "orders.export_pdf", "name": "Xuất PDF đơn hàng", "module": "orders"},
-    {"code": "orders.export_excel", "name": "Xuất Excel đơn hàng & Bảng kê kế toán", "module": "orders"},
+    {"code": "orders.export_excel", "name": "Xuất Bảng kê Excel nhiều đơn hàng (Kế toán)", "module": "orders"},
     {"code": "orders.view_all", "name": "Xem tất cả đơn hàng (không giới hạn bởi người tạo)", "module": "orders"},
 
     # ── Products (Sản phẩm & Dịch vụ) ─────────────────────────────

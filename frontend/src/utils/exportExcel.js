@@ -31,6 +31,7 @@ export async function downloadExcelFile(url, { params = {}, fallbackFilename = '
     setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1500)
   } catch (err) {
     let errorMsg = 'Không thể xuất file Excel. Vui lòng thử lại!'
+    const status = err?.response?.status
     const resData = err?.response?.data
     if (resData instanceof Blob) {
       try {
@@ -38,7 +39,9 @@ export async function downloadExcelFile(url, { params = {}, fallbackFilename = '
         const parsed = JSON.parse(text)
         errorMsg = parsed?.detail || parsed?.message || parsed?.error || errorMsg
       } catch {
-        // giữ nguyên thông báo mặc định nếu blob không phải JSON
+        if (status) {
+          errorMsg = `Không thể xuất file Excel (HTTP ${status}).`
+        }
       }
     } else if (resData?.detail) {
       errorMsg = resData.detail

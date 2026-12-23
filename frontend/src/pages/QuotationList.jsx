@@ -321,8 +321,8 @@ export default function QuotationList() {
   const canEdit = hasPermission('sales.edit')
   const canDelete = hasPermission('sales.delete')
   const requireApproval = hasPermission('sales.require_approval') && !isCompanyAdmin
-  const canExportPdf = isCompanyAdmin || hasPermission('sales.export_pdf')
-  const canExportExcel = isCompanyAdmin || hasPermission('sales.export_pdf') || hasPermission('sales.export_excel')
+  const canExportPdf = hasPermission('sales.export_pdf')
+  const canExportExcel = hasPermission('sales.export_excel')
   const [exportingExcel, setExportingExcel] = useState(false)
 
   const handleExportQuotationExcel = async (quotation) => {

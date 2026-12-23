@@ -32,7 +32,7 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         "partial_update": ["sales.create", "sales.edit"],
         "destroy": "sales.delete",
         "create_order": ["sales.view", "sales.create", "sales.edit"],
-        "export_excel": ["sales.export_pdf", "sales.export_excel"],
+        "export_excel": "sales.export_excel",
     }
 
     def get_queryset(self):
