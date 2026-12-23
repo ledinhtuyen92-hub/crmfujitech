@@ -33,6 +33,7 @@ import {
   ArrowLeftOutlined
 } from '@ant-design/icons'
 import {
+  Alert,
   AutoComplete,
   Avatar,
   Badge,
@@ -71,7 +72,7 @@ import { useAuth } from '../contexts/AuthContext'
 import api from '../utils/api'
 import { getSafeMediaUrl } from '../utils/mediaUtils'
 
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 const cleanUrl = (url) => {
   if (!url) return '';
@@ -457,6 +458,7 @@ function MessageBubble({ msg, lead, showAvatar = true }) {
 
 export default function FacebookInboxPage() {
   const location = useLocation()
+  const navigate = useNavigate()
   const { token } = theme.useToken()
   const { user, maintenanceMode, hasPermission, isCompanyAdmin } = useAuth()
   const { isMobile } = useResponsive()
@@ -465,6 +467,7 @@ export default function FacebookInboxPage() {
   const canChat = isCompanyAdmin || hasPermission('facebook.chat')
   const canCreateCustomer = isCompanyAdmin || hasPermission('facebook.create_customer')
   const canSyncHistory = isCompanyAdmin || hasPermission('facebook.sync_history')
+  const canManageConfig = isCompanyAdmin || user?.is_superuser || hasPermission('facebook.manage_config')
   // Resizable columns
   const [leftColWidth, setLeftColWidth] = useState(270)
   const [rightColWidth, setRightColWidth] = useState(260)
@@ -1558,6 +1561,31 @@ export default function FacebookInboxPage() {
         </div>
       </div>
       )}
+
+      {/* Cảnh báo Token Facebook lỗi */}
+      {(() => {
+        const brokenPages = pages.filter(p => p.token_status === 'invalid' && !(p.active_backup_count > 0))
+        if (brokenPages.length === 0) return null
+        return (
+          <Alert
+            type="error"
+            showIcon
+            banner
+            message={
+              <span style={{ fontSize: 13 }}>
+                <b>Token Facebook bị gián đoạn:</b> Trang <b>{brokenPages.map(p => p.page_name).join(', ')}</b> đang không có Token hợp lệ nên AI & gửi tin tạm ngừng.
+              </span>
+            }
+            action={
+              canManageConfig ? (
+                <Button size="small" type="primary" danger onClick={() => navigate('/settings/facebook')}>
+                  Cấu hình lại Token
+                </Button>
+              ) : null
+            }
+          />
+        )
+      })()}
 
       {/* Main 4-column layout */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', flexDirection: isMobile ? 'column' : 'row', minHeight: 0 }}>

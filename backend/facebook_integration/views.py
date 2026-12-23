@@ -37,21 +37,29 @@ from .serializers import (
     FacebookBotActivityLogSerializer,
 )
 from .services import (
+    add_or_update_backup_token,
+    check_all_tokens_for_page,
+    clear_facebook_token_alert_cooldown,
     convert_facebook_lead,
     debug_facebook_token,
     exchange_oauth_code_for_token,
+    execute_with_fb_token_failover,
     extract_and_process_phone_fb,
     extract_and_process_phone_fb_regex,
+    fb_get_page_published_posts,
+    fb_get_page_published_posts_for_page,
+    get_captured_post_id_redis,
+    get_fb_oauth_user_profile,
     get_managed_pages,
+    is_fb_token_invalid_error,
     process_fb_webhook_message,
     send_facebook_message,
     smart_extract_vn_phone,
     subscribe_app_to_page,
     sync_lead_messages,
     sync_page_conversations_history,
+    validate_fb_page_token_live,
     verify_facebook_webhook_signature,
-    fb_get_page_published_posts,
-    get_captured_post_id_redis,
 )
 
 logger = logging.getLogger(__name__)
@@ -79,8 +87,18 @@ class FacebookPageConfigViewSet(viewsets.ModelViewSet):
         "update": ["facebook.manage_config", "facebook.manage_bot"],
         "partial_update": ["facebook.manage_config", "facebook.manage_bot"],
         "destroy": "facebook.manage_config",
+        "permanent_delete": "facebook.manage_config",
+        "reconnect": "facebook.manage_config",
         "verify_token": "facebook.manage_config",
+        "debug_token": "facebook.manage_config",
+        "check_all_tokens": "facebook.manage_config",
+        "set_system_token": "facebook.manage_config",
+        "add_backup_token": "facebook.manage_config",
+        "promote_backup_token": "facebook.manage_config",
+        "remove_backup_token": "facebook.manage_config",
         "exchange_oauth_code": "facebook.manage_config",
+        "select_page": "facebook.manage_config",
+        "sync_history": ["facebook.manage_config", "facebook.view_inbox"],
         "subscribe_webhook": "facebook.manage_config",
         "published_posts": ["facebook.manage_bot", "facebook.manage_config"],
         "check_captured_post_id": ["facebook.manage_bot", "facebook.manage_config"],
@@ -104,20 +122,30 @@ class FacebookPageConfigViewSet(viewsets.ModelViewSet):
             return Response({"error": "Chưa có Page Access Token."}, status=status.HTTP_400_BAD_REQUEST)
 
         import requests as req
+        from django.utils import timezone
         url = f"https://graph.facebook.com/v25.0/me"
         params = {"access_token": config.page_access_token, "fields": "id,name"}
         try:
             resp = req.get(url, params=params, timeout=8)
             data = resp.json()
             if "error" in data:
+                err = data["error"]
+                if is_fb_token_invalid_error(err):
+                    config.token_status = FacebookPageConfig.TOKEN_STATUS_INVALID
+                config.token_last_error = str(err.get("message", "Token không hợp lệ."))[:500]
+                config.token_last_checked_at = timezone.now()
+                config.save(update_fields=["token_status", "token_last_error", "token_last_checked_at"])
                 return Response(
-                    {"error": data["error"].get("message", "Token không hợp lệ.")},
+                    {"error": err.get("message", "Token không hợp lệ.")},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             # Cập nhật page_id và page_name từ Graph API
             config.page_id = data.get("id", config.page_id)
             config.page_name = data.get("name", config.page_name)
-            config.save(update_fields=["page_id", "page_name"])
+            config.token_status = FacebookPageConfig.TOKEN_STATUS_ACTIVE
+            config.token_last_error = ""
+            config.token_last_checked_at = timezone.now()
+            config.save(update_fields=["page_id", "page_name", "token_status", "token_last_error", "token_last_checked_at"])
             return Response({
                 "detail": f"Token hợp lệ! Trang Facebook: {config.page_name} (ID: {config.page_id})",
                 "data": FacebookPageConfigSerializer(config).data,
@@ -147,20 +175,25 @@ class FacebookPageConfigViewSet(viewsets.ModelViewSet):
         if not result.get("success"):
             return Response({"error": result.get("error")}, status=status.HTTP_400_BAD_REQUEST)
 
+        from django.utils import timezone
+        import datetime
         # Cập nhật token_expires_at nếu có thông tin từ Meta
         expires_at_unix = result.get("expires_at", 0)
         if expires_at_unix and expires_at_unix > 0:
-            from django.utils import timezone
-            import datetime
             config.token_expires_at = timezone.datetime.fromtimestamp(
-                expires_at_unix, tz=timezone.utc
+                expires_at_unix, tz=datetime.timezone.utc
             )
         else:
             config.token_expires_at = None  # Page Token: không hết hạn
-        config.save(update_fields=["token_expires_at"])
+
+        is_valid = bool(result.get("is_valid"))
+        config.token_status = FacebookPageConfig.TOKEN_STATUS_ACTIVE if is_valid else FacebookPageConfig.TOKEN_STATUS_INVALID
+        config.token_last_error = "" if is_valid else "Meta /debug_token báo Token không còn hợp lệ."
+        config.token_last_checked_at = timezone.now()
+        config.save(update_fields=["token_expires_at", "token_status", "token_last_error", "token_last_checked_at"])
 
         return Response({
-            "is_valid": result["is_valid"],
+            "is_valid": is_valid,
             "token_type": result["type"],
             "expires_at_unix": expires_at_unix,
             "token_expires_at_display": FacebookPageConfigSerializer(config).data.get("token_expires_at_display"),
@@ -169,13 +202,262 @@ class FacebookPageConfigViewSet(viewsets.ModelViewSet):
             "is_token_near_expiry": config.is_token_near_expiry,
         })
 
+    @action(detail=True, methods=["post"], url_path="check-all-tokens")
+    def check_all_tokens(self, request, pk=None):
+        """Kiểm tra trực tiếp sức khỏe Token chính + tất cả Token dự phòng, tự xoay nếu cần."""
+        config = self.get_object()
+        res = check_all_tokens_for_page(config, notify_on_issue=False)
+        config.refresh_from_db()
+        detail = f"Đã kiểm tra Token chính và {res['total_backup_count']} Token dự phòng."
+        if res.get("auto_promoted_to"):
+            detail = (
+                f"Token chính cũ đã lỗi! Hệ thống đã tự động chuyển sang Token dự phòng "
+                f"'{res['auto_promoted_to']}'."
+            )
+        elif not res.get("primary_valid"):
+            detail = "Cảnh báo: Token chính đang không hợp lệ và chưa có Token dự phòng khả dụng."
+        return Response({
+            "detail": detail,
+            "summary": res,
+            "data": FacebookPageConfigSerializer(config).data,
+        })
+
+    @action(detail=True, methods=["post"], url_path="set-system-token")
+    def set_system_token(self, request, pk=None):
+        """
+        Nhập trực tiếp System User Token (hoặc Page Token thủ công) cho Trang Facebook:
+        - mode='primary': Đặt làm Token chính (tùy chọn giữ Token chính cũ làm dự phòng).
+        - mode='backup': Thêm vào danh sách Token dự phòng tự xoay.
+        Hệ thống tự kiểm tra token qua Graph API trước khi lưu.
+        """
+        from django.utils import timezone
+
+        config = self.get_object()
+        raw_token = (request.data.get("token") or "").strip()
+        mode = (request.data.get("mode") or "primary").strip().lower()
+        source = (request.data.get("token_source") or FacebookPageConfig.TOKEN_SOURCE_SYSTEM_USER).strip()
+        label = (request.data.get("label") or "").strip()
+        demote_old = request.data.get("demote_old_to_backup", True)
+
+        if mode not in ("primary", "backup"):
+            return Response({"error": "Chế độ mode phải là 'primary' hoặc 'backup'."}, status=status.HTTP_400_BAD_REQUEST)
+        if source not in (
+            FacebookPageConfig.TOKEN_SOURCE_SYSTEM_USER,
+            FacebookPageConfig.TOKEN_SOURCE_OAUTH,
+            FacebookPageConfig.TOKEN_SOURCE_MANUAL,
+        ):
+            source = FacebookPageConfig.TOKEN_SOURCE_SYSTEM_USER
+        if not raw_token:
+            return Response({"error": "Vui lòng dán chuỗi System User Token / Page Access Token."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Kiểm tra trực tiếp Token với Meta Graph API
+        app_id = config.get_app_id()
+        app_secret = config.get_app_secret()
+        check = validate_fb_page_token_live(raw_token, app_id=app_id, app_secret=app_secret)
+        if not check.get("valid"):
+            return Response(
+                {"error": f"Token không hợp lệ hoặc không thể xác thực với Meta: {check.get('error')}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        token_page_id = str(check.get("page_id") or "")
+        token_page_name = check.get("page_name") or ""
+        token_avatar = check.get("page_avatar") or ""
+
+        if config.page_id and token_page_id and str(config.page_id) != token_page_id:
+            return Response(
+                {
+                    "error": (
+                        f"Token này thuộc Trang '{token_page_name}' (ID: {token_page_id}), "
+                        f"không khớp với Trang hiện tại '{config.page_name}' (ID: {config.page_id})."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        default_label = "System User (Meta BM)" if source == FacebookPageConfig.TOKEN_SOURCE_SYSTEM_USER else (token_page_name or "Token thủ công")
+        final_label = label or default_label
+        added_by = getattr(request.user, "full_name", "") or request.user.username
+
+        if not config.page_id and token_page_id:
+            config.page_id = token_page_id
+        if token_page_name and (not config.page_name or config.page_name.startswith("Trang mới")):
+            config.page_name = token_page_name
+        if token_avatar and not config.page_avatar:
+            config.page_avatar = token_avatar
+        config.save(update_fields=["page_id", "page_name", "page_avatar"])
+
+        if mode == "backup":
+            res = add_or_update_backup_token(
+                config,
+                token=raw_token,
+                source=source,
+                label=final_label,
+                expires_at=check.get("expires_at"),
+                added_by=added_by,
+            )
+            updated_cfg = res["config"]
+            msg_detail = (
+                "Token đã trùng với Token chính và đã được làm mới trạng thái."
+                if res["action"] == "refreshed_primary"
+                else f"Đã thêm Token dự phòng '{final_label}' thành công!"
+            )
+            return Response({
+                "detail": msg_detail,
+                "data": FacebookPageConfigSerializer(updated_cfg).data,
+            })
+
+        # mode == "primary"
+        old_primary = (config.page_access_token or "").strip()
+        if demote_old and old_primary and old_primary != raw_token and config.token_status != FacebookPageConfig.TOKEN_STATUS_INVALID:
+            add_or_update_backup_token(
+                config,
+                token=old_primary,
+                source=config.token_source or FacebookPageConfig.TOKEN_SOURCE_OAUTH,
+                label=config.token_account_name or "Token chính cũ",
+                expires_at=config.token_expires_at,
+                added_by=added_by,
+            )
+            config.refresh_from_db()
+
+        # Nếu token mới nằm sẵn trong danh sách dự phòng thì gỡ khỏi backup để tránh trùng
+        cleaned_backups = [
+            b for b in (config.backup_tokens or [])
+            if isinstance(b, dict) and (b.get("token") or "").strip() != raw_token
+        ]
+
+        config.page_access_token = raw_token
+        config.token_source = source
+        config.token_account_name = final_label[:255]
+        config.token_expires_at = check.get("expires_at")
+        config.token_status = FacebookPageConfig.TOKEN_STATUS_ACTIVE
+        config.token_last_error = ""
+        config.token_last_checked_at = timezone.now()
+        config.backup_tokens = cleaned_backups
+        config.save(update_fields=[
+            "page_access_token", "token_source", "token_account_name",
+            "token_expires_at", "token_status", "token_last_error",
+            "token_last_checked_at", "backup_tokens", "updated_at",
+        ])
+        clear_facebook_token_alert_cooldown(config.id)
+
+        if config.page_id:
+            subscribe_app_to_page(config.page_id, raw_token)
+
+        return Response({
+            "detail": f"Đã lưu '{final_label}' làm Token chính cho Trang {config.page_name}!",
+            "data": FacebookPageConfigSerializer(config).data,
+        })
+
+    @action(detail=True, methods=["post"], url_path="add-backup-token")
+    def add_backup_token(self, request, pk=None):
+        """Alias tiện ích để thêm nhanh Token dự phòng thủ công hoặc từ System User."""
+        mutable_data = request.data.copy()
+        mutable_data["mode"] = "backup"
+        request._full_data = mutable_data
+        return self.set_system_token(request, pk=pk)
+
+    @action(detail=True, methods=["post"], url_path="promote-backup-token")
+    def promote_backup_token(self, request, pk=None):
+        """Đôn 1 Token dự phòng lên làm Token chính (đẩy Token chính hiện tại xuống dự phòng nếu còn)."""
+        from django.db import transaction
+        from django.utils import timezone
+        from django.utils.dateparse import parse_datetime
+
+        config = self.get_object()
+        backup_id = (request.data.get("backup_id") or "").strip()
+        if not backup_id:
+            return Response({"error": "Thiếu backup_id."}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            cfg = FacebookPageConfig.objects.select_for_update().get(pk=config.pk)
+            backups = list(cfg.backup_tokens or [])
+            target_idx = next(
+                (i for i, b in enumerate(backups) if isinstance(b, dict) and b.get("id") == backup_id),
+                None,
+            )
+            if target_idx is None:
+                return Response({"error": "Không tìm thấy Token dự phòng cần chuyển."}, status=status.HTTP_404_NOT_FOUND)
+
+            chosen = dict(backups.pop(target_idx))
+            chosen_tok = (chosen.get("token") or "").strip()
+            if not chosen_tok:
+                return Response({"error": "Token dự phòng bị trống."}, status=status.HTTP_400_BAD_REQUEST)
+
+            old_primary = (cfg.page_access_token or "").strip()
+            if old_primary and old_primary != chosen_tok:
+                backups.append({
+                    "id": uuid.uuid4().hex[:12],
+                    "token": old_primary,
+                    "source": cfg.token_source or FacebookPageConfig.TOKEN_SOURCE_OAUTH,
+                    "label": cfg.token_account_name or "Token chính cũ",
+                    "status": cfg.token_status if cfg.token_status == FacebookPageConfig.TOKEN_STATUS_INVALID else FacebookPageConfig.TOKEN_STATUS_ACTIVE,
+                    "expires_at": cfg.token_expires_at.isoformat() if cfg.token_expires_at else None,
+                    "last_error": cfg.token_last_error or "",
+                    "added_at": timezone.now().isoformat(),
+                    "added_by": getattr(request.user, "full_name", "") or request.user.username,
+                    "last_used_at": None,
+                })
+
+            exp_raw = chosen.get("expires_at")
+            cfg.page_access_token = chosen_tok
+            cfg.token_source = chosen.get("source") or FacebookPageConfig.TOKEN_SOURCE_OAUTH
+            cfg.token_account_name = chosen.get("label") or "Token dự phòng"
+            cfg.token_expires_at = parse_datetime(exp_raw) if isinstance(exp_raw, str) and exp_raw else None
+            cfg.token_status = chosen.get("status") if chosen.get("status") in (
+                FacebookPageConfig.TOKEN_STATUS_ACTIVE, FacebookPageConfig.TOKEN_STATUS_INVALID
+            ) else FacebookPageConfig.TOKEN_STATUS_ACTIVE
+            cfg.token_last_error = chosen.get("last_error", "")
+            cfg.backup_tokens = backups
+            cfg.save(update_fields=[
+                "page_access_token", "token_source", "token_account_name",
+                "token_expires_at", "token_status", "token_last_error",
+                "backup_tokens", "updated_at",
+            ])
+            clear_facebook_token_alert_cooldown(cfg.id)
+
+        if cfg.page_id:
+            subscribe_app_to_page(cfg.page_id, cfg.page_access_token)
+
+        return Response({
+            "detail": f"Đã chuyển '{cfg.token_account_name}' lên làm Token chính!",
+            "data": FacebookPageConfigSerializer(cfg).data,
+        })
+
+    @action(detail=True, methods=["post"], url_path="remove-backup-token")
+    def remove_backup_token(self, request, pk=None):
+        """Xóa 1 Token dự phòng khỏi danh sách."""
+        from django.db import transaction
+
+        config = self.get_object()
+        backup_id = (request.data.get("backup_id") or "").strip()
+        if not backup_id:
+            return Response({"error": "Thiếu backup_id."}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            cfg = FacebookPageConfig.objects.select_for_update().get(pk=config.pk)
+            before_len = len(cfg.backup_tokens or [])
+            backups = [
+                b for b in (cfg.backup_tokens or [])
+                if isinstance(b, dict) and b.get("id") != backup_id
+            ]
+            if len(backups) == before_len:
+                return Response({"error": "Không tìm thấy Token dự phòng."}, status=status.HTTP_404_NOT_FOUND)
+            cfg.backup_tokens = backups
+            cfg.save(update_fields=["backup_tokens", "updated_at"])
+
+        return Response({
+            "detail": "Đã xóa Token dự phòng.",
+            "data": FacebookPageConfigSerializer(cfg).data,
+        })
+
     @action(detail=True, methods=["get"], url_path="published-posts")
     def published_posts(self, request, pk=None):
         """Lấy danh sách bài viết gần đây của Fanpage để chọn nhanh."""
         config = self.get_object()
-        if not config.page_access_token:
+        if not config.has_any_valid_token:
             return Response({"error": "Chưa có Page Access Token."}, status=status.HTTP_400_BAD_REQUEST)
-        posts = fb_get_page_published_posts(config.page_access_token, limit=30)
+        posts = fb_get_page_published_posts_for_page(config, limit=30)
         return Response({"posts": posts})
 
     @action(detail=True, methods=["post"], url_path="scan-comments")
@@ -242,6 +524,7 @@ class FacebookPageConfigViewSet(viewsets.ModelViewSet):
             return Response({"error": exchange_result.get("error")}, status=status.HTTP_400_BAD_REQUEST)
 
         long_lived_token = exchange_result["access_token"]
+        oauth_user = get_fb_oauth_user_profile(long_lived_token)
 
         # 2. Lấy danh sách Trang Facebook user quản lý
         pages = get_managed_pages(long_lived_token)
@@ -255,18 +538,24 @@ class FacebookPageConfigViewSet(viewsets.ModelViewSet):
             "detail": f"Đăng nhập thành công! Tìm thấy {len(pages)} Trang Facebook.",
             "pages": pages,
             "config_id": config.id,
+            "oauth_user_name": oauth_user.get("name", ""),
         })
 
     @action(detail=True, methods=["post"], url_path="select-page")
     def select_page(self, request, pk=None):
         """
-        Sau khi user chọn trang từ danh sách /exchange-oauth-code,
-        lưu Page Access Token (long-lived, không hết hạn) vào config.
+        Sau khi user chọn trang từ danh sách /exchange-oauth-code:
+        - mode='primary' (mặc định): Lưu làm Token chính (tự giữ Token chính cũ sang dự phòng nếu còn sống).
+        - mode='backup': Lưu vào danh sách Token dự phòng tự xoay mà không ghi đè Token chính.
         """
+        from django.utils import timezone
+
         config = self.get_object()
         page_id = request.data.get("page_id")
         page_name = request.data.get("page_name", "")
-        page_access_token = request.data.get("access_token")
+        page_access_token = (request.data.get("access_token") or "").strip()
+        mode = (request.data.get("mode") or "primary").strip().lower()
+        account_label = (request.data.get("account_label") or "").strip()
         page_avatar = request.data.get("picture", {})
         if isinstance(page_avatar, dict):
             page_avatar = page_avatar.get("data", {}).get("url", "")
@@ -274,12 +563,83 @@ class FacebookPageConfigViewSet(viewsets.ModelViewSet):
         if not page_id or not page_access_token:
             return Response({"error": "Thiếu page_id hoặc access_token."}, status=status.HTTP_400_BAD_REQUEST)
 
+        added_by = getattr(request.user, "full_name", "") or request.user.username
+        resolved_label = account_label or (f"FB OAuth ({added_by})" if added_by else "Facebook Login")
+
+        if mode == "backup":
+            if config.page_id and str(config.page_id) != str(page_id):
+                return Response(
+                    {
+                        "error": (
+                            f"Bạn vừa chọn Trang '{page_name}' (ID: {page_id}), "
+                            f"không khớp với Trang hiện tại '{config.page_name}' (ID: {config.page_id})."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not config.page_id:
+                config.page_id = page_id
+            if page_name and not config.page_name:
+                config.page_name = page_name
+            if page_avatar and not config.page_avatar:
+                config.page_avatar = page_avatar
+            config.save(update_fields=["page_id", "page_name", "page_avatar"])
+
+            res = add_or_update_backup_token(
+                config,
+                token=page_access_token,
+                source=FacebookPageConfig.TOKEN_SOURCE_OAUTH,
+                label=resolved_label,
+                expires_at=None,
+                added_by=added_by,
+            )
+            subscribe_app_to_page(page_id, page_access_token)
+            updated_cfg = res["config"]
+            msg_detail = (
+                f"Token từ '{resolved_label}' trùng với Token chính và đã được làm mới."
+                if res["action"] == "refreshed_primary"
+                else f"Đã thêm Token dự phòng từ '{resolved_label}' cho Trang {updated_cfg.page_name}!"
+            )
+            return Response({
+                "detail": msg_detail,
+                "data": FacebookPageConfigSerializer(updated_cfg).data,
+            })
+
+        # mode == 'primary': giữ lại Token chính cũ hợp lệ vào backup nếu khác token mới
+        old_primary = (config.page_access_token or "").strip()
+        if old_primary and old_primary != page_access_token and config.token_status != FacebookPageConfig.TOKEN_STATUS_INVALID:
+            add_or_update_backup_token(
+                config,
+                token=old_primary,
+                source=config.token_source or FacebookPageConfig.TOKEN_SOURCE_OAUTH,
+                label=config.token_account_name or "Token chính cũ",
+                expires_at=config.token_expires_at,
+                added_by=added_by,
+            )
+            config.refresh_from_db()
+
+        cleaned_backups = [
+            b for b in (config.backup_tokens or [])
+            if isinstance(b, dict) and (b.get("token") or "").strip() != page_access_token
+        ]
+
         config.page_id = page_id
         config.page_name = page_name or config.page_name
         config.page_access_token = page_access_token
-        config.page_avatar = page_avatar or ""
-        config.token_expires_at = None  # Page Access Token từ OAuth = vĩnh viễn
-        config.save(update_fields=["page_id", "page_name", "page_access_token", "page_avatar", "token_expires_at"])
+        config.page_avatar = page_avatar or config.page_avatar or ""
+        config.token_expires_at = None  # Page Access Token từ OAuth = không hết hạn định kỳ
+        config.token_source = FacebookPageConfig.TOKEN_SOURCE_OAUTH
+        config.token_account_name = resolved_label[:255]
+        config.token_status = FacebookPageConfig.TOKEN_STATUS_ACTIVE
+        config.token_last_error = ""
+        config.token_last_checked_at = timezone.now()
+        config.backup_tokens = cleaned_backups
+        config.save(update_fields=[
+            "page_id", "page_name", "page_access_token", "page_avatar",
+            "token_expires_at", "token_source", "token_account_name",
+            "token_status", "token_last_error", "token_last_checked_at", "backup_tokens",
+        ])
+        clear_facebook_token_alert_cooldown(config.id)
 
         # TỰ ĐỘNG ĐĂNG KÝ APP VÀO PAGE (Subscribe)
         sub_res = subscribe_app_to_page(page_id, page_access_token)
@@ -298,7 +658,7 @@ class FacebookPageConfigViewSet(viewsets.ModelViewSet):
         Nhận tham số max_conversations, limit_messages từ request.
         """
         config = self.get_object()
-        if not config.page_access_token or not config.page_id:
+        if not config.has_any_valid_token or not config.page_id:
             return Response(
                 {"error": "Trang Facebook chưa được kết nối Page Access Token hợp lệ."},
                 status=status.HTTP_400_BAD_REQUEST
@@ -321,7 +681,12 @@ class FacebookPageConfigViewSet(viewsets.ModelViewSet):
         """Soft delete: Ngắt kết nối Trang (is_active=False) để giữ an toàn toàn bộ lịch sử hội thoại/tin nhắn."""
         instance.is_active = False
         instance.page_access_token = ""
-        instance.save(update_fields=["is_active", "page_access_token", "updated_at"])
+        instance.token_status = FacebookPageConfig.TOKEN_STATUS_MISSING
+        instance.token_last_error = ""
+        instance.backup_tokens = []
+        instance.save(update_fields=[
+            "is_active", "page_access_token", "token_status", "token_last_error", "backup_tokens", "updated_at",
+        ])
 
     @action(detail=True, methods=["delete", "post"], url_path="permanent-delete")
     def permanent_delete(self, request, pk=None):
@@ -562,15 +927,18 @@ class FacebookLeadViewSet(mixins.UpdateModelMixin, mixins.DestroyModelMixin, vie
             except Exception as e:
                 logger.error(f"[Facebook] Lỗi mở local file từ attachment_url: {e}")
 
-        result = send_facebook_message(
-            page_access_token=config.page_access_token,
-            recipient_psid=lead.fb_user_id,
-            message_text=text,
-            attachment_url=attachment_url if not file_obj else None,
-            file_obj=file_obj,
-            attachment_type=attachment_type,
-            quick_replies=quick_replies or None,
-            page_id=str(config.page_id) if config.page_id else None,
+        result = execute_with_fb_token_failover(
+            config,
+            lambda tok: send_facebook_message(
+                page_access_token=tok,
+                recipient_psid=lead.fb_user_id,
+                message_text=text,
+                attachment_url=attachment_url if not file_obj else None,
+                file_obj=file_obj,
+                attachment_type=attachment_type,
+                quick_replies=quick_replies or None,
+                page_id=str(config.page_id) if config.page_id else None,
+            ),
         )
 
         if result.get("success"):

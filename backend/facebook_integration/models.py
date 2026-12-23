@@ -61,6 +61,24 @@ class FacebookPageConfig(models.Model):
         help_text="Facebook App Secret (chỉ cần khi không dùng cấu hình hệ thống).",
     )
     # ── Token ────────────────────────────────────────────────────────────
+    TOKEN_SOURCE_OAUTH = "oauth"
+    TOKEN_SOURCE_SYSTEM_USER = "system_user"
+    TOKEN_SOURCE_MANUAL = "manual"
+    TOKEN_SOURCE_CHOICES = [
+        (TOKEN_SOURCE_OAUTH, "Facebook Login (OAuth)"),
+        (TOKEN_SOURCE_SYSTEM_USER, "System User Token (Meta BM)"),
+        (TOKEN_SOURCE_MANUAL, "Nhập thủ công"),
+    ]
+
+    TOKEN_STATUS_ACTIVE = "active"
+    TOKEN_STATUS_INVALID = "invalid"
+    TOKEN_STATUS_MISSING = "missing"
+    TOKEN_STATUS_CHOICES = [
+        (TOKEN_STATUS_ACTIVE, "Đang hoạt động"),
+        (TOKEN_STATUS_INVALID, "Lỗi / Hết hiệu lực"),
+        (TOKEN_STATUS_MISSING, "Chưa có Token"),
+    ]
+
     page_access_token = models.TextField(
         blank=True,
         null=True,
@@ -72,6 +90,41 @@ class FacebookPageConfig(models.Model):
         blank=True,
         verbose_name="Thời hạn Token",
         help_text="Thời điểm Page Access Token hết hạn. None = không hết hạn (Page Token thường vĩnh viễn).",
+    )
+    token_source = models.CharField(
+        max_length=20,
+        choices=TOKEN_SOURCE_CHOICES,
+        default=TOKEN_SOURCE_OAUTH,
+        verbose_name="Nguồn Token chính",
+    )
+    token_account_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name="Tài khoản / Nhãn Token chính",
+        help_text="Tên tài khoản Facebook hoặc System User đã cấp Token chính.",
+    )
+    token_status = models.CharField(
+        max_length=20,
+        choices=TOKEN_STATUS_CHOICES,
+        default=TOKEN_STATUS_ACTIVE,
+        verbose_name="Trạng thái Token chính",
+    )
+    token_last_error = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Lỗi Token gần nhất",
+    )
+    token_last_checked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Lần kiểm tra Token gần nhất",
+    )
+    backup_tokens = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name="Danh sách Token dự phòng",
+        help_text="Lưu trữ các Token dự phòng (System User / OAuth từ nhiều nick Admin) để tự động xoay khi Token chính lỗi.",
     )
     webhook_verify_token = models.CharField(
         max_length=255,
@@ -198,8 +251,32 @@ class FacebookPageConfig(models.Model):
 
     @property
     def is_token_valid(self):
-        """Token hợp lệ nếu page_access_token không rỗng."""
-        return bool(self.page_access_token)
+        """Token chính hợp lệ nếu page_access_token không rỗng và không bị đánh dấu invalid."""
+        return bool(self.page_access_token) and self.token_status != self.TOKEN_STATUS_INVALID
+
+    @property
+    def active_backup_count(self) -> int:
+        """Số lượng Token dự phòng đang ở trạng thái sẵn sàng hoạt động."""
+        tokens = self.backup_tokens or []
+        return sum(
+            1 for item in tokens
+            if isinstance(item, dict) and item.get("token") and item.get("status") != self.TOKEN_STATUS_INVALID
+        )
+
+    @property
+    def has_any_valid_token(self) -> bool:
+        """Trang có ít nhất 1 Token (chính hoặc dự phòng) còn khả dụng."""
+        return self.is_token_valid or self.active_backup_count > 0
+
+    @staticmethod
+    def mask_token(raw_token: str) -> str:
+        """Che bớt chuỗi token để hiển thị an toàn trên UI."""
+        if not raw_token:
+            return ""
+        s = str(raw_token).strip()
+        if len(s) <= 12:
+            return "***"
+        return f"{s[:6]}...{s[-4:]}"
 
     @property
     def is_token_near_expiry(self) -> bool:

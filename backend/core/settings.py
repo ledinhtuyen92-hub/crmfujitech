@@ -285,6 +285,11 @@ try:
             "task": "facebook.poll_recent_comments",
             "schedule": 30.0,
         },
+        # Kiểm tra sức khỏe Token Facebook (chính + dự phòng) mỗi 30 phút và tự xoay / cảnh báo
+        "facebook-check-tokens-health": {
+            "task": "facebook.check_tokens_health",
+            "schedule": crontab(minute="*/30"),
+        },
         # Tự động dọn dẹp tin nhắn & tệp đính kèm chat cũ theo cấu hình công ty mỗi đêm lúc 2h sáng
         "chat-cleanup-old-messages": {
             "task": "chat.cleanup_old_messages",

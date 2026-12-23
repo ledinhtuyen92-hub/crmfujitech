@@ -4,17 +4,721 @@ Business logic layer cho module Facebook Multi-Page Inbox.
 Tái sử dụng thuật toán smart_extract_vn_phone từ zalo_integration.
 """
 
+import json
 import logging
 import re
-import json
+import uuid
 
 import requests
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 logger = logging.getLogger(__name__)
 
 FB_GRAPH_API_BASE = "https://graph.facebook.com/v25.0"
+
+# Các mã lỗi Graph API cho thấy Access Token đã hỏng / bị thu hồi / hết hạn
+FB_TOKEN_INVALID_CODES = {190, 102}
+FB_TOKEN_INVALID_SUBSTRINGS = (
+    "error validating access token",
+    "session has been invalidated",
+    "session has expired",
+    "the user is enrolled in a blocking",
+    "user has not authorized application",
+    "invalid oauth access token",
+)
+
+
+def is_fb_token_invalid_error(err) -> bool:
+    """Kiểm tra lỗi trả về từ Meta Graph API có phải do Access Token hỏng / thu hồi / hết hạn không."""
+    if not err:
+        return False
+    if isinstance(err, dict):
+        code = err.get("code")
+        try:
+            if code is not None and int(code) in FB_TOKEN_INVALID_CODES:
+                return True
+        except (TypeError, ValueError):
+            pass
+        msg = str(err.get("message") or err.get("error") or "")
+    else:
+        msg = str(err)
+    msg_low = msg.lower()
+    return any(sub in msg_low for sub in FB_TOKEN_INVALID_SUBSTRINGS)
+
+
+def _fb_error_result(err, default_msg: str = "Lỗi gọi Meta Graph API") -> dict:
+    """Chuẩn hóa dict lỗi trả về từ Meta Graph API kèm cờ is_token_error."""
+    if isinstance(err, dict):
+        msg = err.get("message") or default_msg
+        code = err.get("code")
+    else:
+        msg = str(err or default_msg)
+        code = None
+    return {
+        "success": False,
+        "error": msg,
+        "error_code": code,
+        "is_token_error": is_fb_token_invalid_error(err),
+    }
+
+
+def clear_facebook_token_alert_cooldown(page_config_id: int):
+    """Xóa bộ nhớ chống spam cảnh báo khi Admin vừa cập nhật / thêm Token mới."""
+    if not page_config_id:
+        return
+    for sev in ("warning", "error", "backup_warning"):
+        try:
+            cache.delete(f"fb_token_alert:{page_config_id}:{sev}")
+        except Exception:
+            pass
+
+
+def notify_facebook_token_issue(
+    page_config,
+    *,
+    severity: str,
+    title: str,
+    message: str,
+    cooldown_seconds: int = 3600,
+    force: bool = False,
+):
+    """
+    Gửi thông báo Chuông + Web Push về điện thoại cho Admin công ty & người có quyền
+    facebook.manage_config / phụ trách Trang khi Token gặp sự cố hoặc vừa tự xoay dự phòng.
+    """
+    if not page_config or not page_config.company_id:
+        return
+
+    cache_key = f"fb_token_alert:{page_config.id}:{severity}"
+    if not force:
+        try:
+            if not cache.add(cache_key, "1", timeout=cooldown_seconds):
+                return
+        except Exception:
+            pass
+
+    try:
+        from django.db.models import Q
+        from users.models import User
+        from notifications.models import Notification
+        from notifications.utils import create_notification
+
+        recipients_qs = User.objects.filter(
+            company_id=page_config.company_id,
+            is_active=True,
+        ).filter(
+            Q(is_company_admin=True)
+            | Q(role__permissions__code="facebook.manage_config")
+            | (Q(id=page_config.assigned_to_id) if page_config.assigned_to_id else Q(pk__isnull=True))
+        ).distinct()
+
+        for recipient in recipients_qs:
+            try:
+                create_notification(
+                    company=page_config.company,
+                    recipient=recipient,
+                    notif_type=Notification.TYPE_SYSTEM_UPDATE,
+                    title=title[:255],
+                    message=message,
+                    link="/settings/facebook",
+                )
+            except Exception as exc:
+                logger.warning(f"[FB Token Alert] Không thể gửi thông báo tới user {recipient.id}: {exc}")
+    except Exception as exc:
+        logger.error(f"[FB Token Alert] Lỗi gửi thông báo sự cố token page={getattr(page_config, 'id', None)}: {exc}")
+
+
+def get_fb_oauth_user_profile(user_access_token: str) -> dict:
+    """Lấy tên & ID tài khoản Facebook cá nhân vừa đăng nhập OAuth (để gắn nhãn cho Token)."""
+    if not user_access_token:
+        return {}
+    try:
+        resp = requests.get(
+            f"{FB_GRAPH_API_BASE}/me",
+            params={"access_token": user_access_token, "fields": "id,name"},
+            timeout=8,
+        )
+        data = resp.json()
+        if "error" not in data:
+            return {"id": data.get("id", ""), "name": data.get("name", "")}
+    except Exception as e:
+        logger.warning(f"[Facebook OAuth] Không lấy được tên user OAuth: {e}")
+    return {}
+
+
+def validate_fb_page_token_live(token: str, app_id: str = "", app_secret: str = "") -> dict:
+    """
+    Kiểm tra trực tiếp Token đối với Meta Graph API (/me và /debug_token nếu có App ID/Secret).
+    Trả về {valid, page_id, page_name, page_avatar, expires_at, token_type, scopes, error, is_token_error}.
+    """
+    clean_token = (token or "").strip()
+    if not clean_token:
+        return {"valid": False, "is_token_error": True, "error": "Token trống."}
+
+    try:
+        resp = requests.get(
+            f"{FB_GRAPH_API_BASE}/me",
+            params={"access_token": clean_token, "fields": "id,name,picture"},
+            timeout=10,
+        )
+        data = resp.json()
+    except Exception as e:
+        return {"valid": False, "is_token_error": False, "error": f"Không thể kết nối Meta API: {e}"}
+
+    if "error" in data:
+        err = data["error"]
+        return {
+            "valid": False,
+            "is_token_error": is_fb_token_invalid_error(err),
+            "error_code": err.get("code"),
+            "error": err.get("message", "Token không hợp lệ."),
+        }
+
+    picture = data.get("picture")
+    avatar_url = ""
+    if isinstance(picture, dict):
+        avatar_url = picture.get("data", {}).get("url", "")
+
+    result = {
+        "valid": True,
+        "page_id": str(data.get("id") or ""),
+        "page_name": data.get("name") or "",
+        "page_avatar": avatar_url,
+        "expires_at": None,
+        "token_type": "PAGE",
+        "scopes": [],
+        "is_token_error": False,
+    }
+
+    if app_id and app_secret:
+        dbg = debug_facebook_token(app_id, app_secret, clean_token)
+        if dbg.get("success"):
+            if not dbg.get("is_valid"):
+                return {
+                    "valid": False,
+                    "is_token_error": True,
+                    "error": "Meta /debug_token báo Token không còn hợp lệ (đã bị thu hồi hoặc hết hạn).",
+                }
+            exp_unix = dbg.get("expires_at", 0)
+            if exp_unix and exp_unix > 0:
+                import datetime
+                result["expires_at"] = timezone.datetime.fromtimestamp(exp_unix, tz=datetime.timezone.utc)
+            result["token_type"] = dbg.get("type") or "PAGE"
+            result["scopes"] = dbg.get("scopes") or []
+
+    return result
+
+
+def add_or_update_backup_token(
+    page_config,
+    *,
+    token: str,
+    source: str,
+    label: str = "",
+    expires_at=None,
+    added_by: str = "",
+) -> dict:
+    """
+    Thêm hoặc làm mới 1 Token dự phòng vào page_config.backup_tokens.
+    Nếu trùng với Token chính hiện tại thì làm mới trạng thái Token chính luôn.
+    """
+    clean_token = (token or "").strip()
+    if not clean_token:
+        raise ValueError("Token dự phòng không được để trống.")
+
+    from facebook_integration.models import FacebookPageConfig
+
+    exp_iso = expires_at.isoformat() if hasattr(expires_at, "isoformat") else expires_at
+    now_iso = timezone.now().isoformat()
+
+    with transaction.atomic():
+        cfg = FacebookPageConfig.objects.select_for_update().get(pk=page_config.pk)
+
+        if (cfg.page_access_token or "").strip() == clean_token:
+            cfg.token_status = FacebookPageConfig.TOKEN_STATUS_ACTIVE
+            cfg.token_last_error = ""
+            cfg.token_last_checked_at = timezone.now()
+            if source:
+                cfg.token_source = source
+            if label:
+                cfg.token_account_name = label[:255]
+            if expires_at is not None:
+                cfg.token_expires_at = expires_at if hasattr(expires_at, "isoformat") else parse_datetime(str(expires_at))
+            cfg.save(update_fields=[
+                "token_status", "token_last_error", "token_last_checked_at",
+                "token_source", "token_account_name", "token_expires_at", "updated_at",
+            ])
+            clear_facebook_token_alert_cooldown(cfg.id)
+            return {"action": "refreshed_primary", "config": cfg}
+
+        backups = list(cfg.backup_tokens or [])
+        updated_existing = False
+        target_id = None
+        for entry in backups:
+            if isinstance(entry, dict) and (entry.get("token") or "").strip() == clean_token:
+                entry["source"] = source or entry.get("source") or FacebookPageConfig.TOKEN_SOURCE_OAUTH
+                if label:
+                    entry["label"] = label[:255]
+                entry["status"] = FacebookPageConfig.TOKEN_STATUS_ACTIVE
+                entry["last_error"] = ""
+                if exp_iso is not None:
+                    entry["expires_at"] = exp_iso
+                entry["added_at"] = now_iso
+                if added_by:
+                    entry["added_by"] = added_by
+                target_id = entry.get("id")
+                updated_existing = True
+                break
+
+        if not updated_existing:
+            target_id = uuid.uuid4().hex[:12]
+            backups.append({
+                "id": target_id,
+                "token": clean_token,
+                "source": source or FacebookPageConfig.TOKEN_SOURCE_OAUTH,
+                "label": (label or "Token dự phòng")[:255],
+                "status": FacebookPageConfig.TOKEN_STATUS_ACTIVE,
+                "expires_at": exp_iso,
+                "last_error": "",
+                "added_at": now_iso,
+                "added_by": added_by or "",
+                "last_used_at": None,
+            })
+
+        cfg.backup_tokens = backups
+        cfg.save(update_fields=["backup_tokens", "updated_at"])
+        clear_facebook_token_alert_cooldown(cfg.id)
+        return {
+            "action": "updated_backup" if updated_existing else "added_backup",
+            "backup_id": target_id,
+            "config": cfg,
+        }
+
+
+def _sync_page_config_in_memory(target, source):
+    """Đồng bộ thuộc tính Token mới nhất từ DB object vào instance đang dùng trong bộ nhớ."""
+    if not target or not source or target is source:
+        return
+    for attr in (
+        "page_access_token", "token_source", "token_account_name",
+        "token_status", "token_last_error", "token_expires_at",
+        "token_last_checked_at", "backup_tokens",
+    ):
+        setattr(target, attr, getattr(source, attr))
+
+
+def _promote_backup_token_and_mark_failures(page_config, *, working_backup: dict, failed_attempts: list):
+    """
+    Khi Token chính lỗi và Token dự phòng hoạt động:
+    1. Khóa dòng cấu hình trong DB (select_for_update) để tránh race condition giữa các worker.
+    2. Đẩy Token dự phòng đang sống lên làm Token chính (page_access_token).
+    3. Đưa Token chính cũ vào danh sách backup_tokens với status='invalid' để Admin biết nick nào vừa lỗi.
+    4. Gửi cảnh báo Chuông + Web Push về cho Admin.
+    """
+    from facebook_integration.models import FacebookPageConfig
+
+    working_token = (working_backup.get("token") or "").strip()
+    failed_map = {(a["token"] or "").strip(): a.get("error", "") for a in failed_attempts if a.get("token")}
+
+    promoted = False
+    old_label = ""
+    err_summary = ""
+    new_label = ""
+
+    with transaction.atomic():
+        cfg = FacebookPageConfig.objects.select_for_update().get(pk=page_config.pk)
+        current_primary = (cfg.page_access_token or "").strip()
+
+        # Nếu một worker song song đã xoay sang token khác rồi thì không ghi đè
+        if current_primary and current_primary != working_token and current_primary not in failed_map:
+            new_backups = []
+            for entry in (cfg.backup_tokens or []):
+                if not isinstance(entry, dict):
+                    continue
+                t = (entry.get("token") or "").strip()
+                if t in failed_map:
+                    entry["status"] = FacebookPageConfig.TOKEN_STATUS_INVALID
+                    entry["last_error"] = str(failed_map[t])[:500]
+                new_backups.append(entry)
+            cfg.backup_tokens = new_backups
+            cfg.save(update_fields=["backup_tokens", "updated_at"])
+            _sync_page_config_in_memory(page_config, cfg)
+            return
+
+        old_label = cfg.token_account_name or ("System User Token" if cfg.token_source == FacebookPageConfig.TOKEN_SOURCE_SYSTEM_USER else "Token chính cũ")
+        err_summary = str(failed_map.get(current_primary) or "Token hết hiệu lực / đổi mật khẩu")[:300]
+
+        promoted_item = dict(working_backup.get("item") or {})
+        new_backups = []
+        existing_tokens = set()
+
+        for entry in (cfg.backup_tokens or []):
+            if not isinstance(entry, dict):
+                continue
+            t = (entry.get("token") or "").strip()
+            if not t or t == working_token:
+                continue
+            entry_copy = dict(entry)
+            if t in failed_map:
+                entry_copy["status"] = FacebookPageConfig.TOKEN_STATUS_INVALID
+                entry_copy["last_error"] = str(failed_map[t])[:500]
+            new_backups.append(entry_copy)
+            existing_tokens.add(t)
+
+        # Lưu lại token chính cũ bị hỏng vào cuối danh sách dự phòng để Admin theo dõi
+        if current_primary and current_primary != working_token and current_primary not in existing_tokens:
+            new_backups.append({
+                "id": uuid.uuid4().hex[:12],
+                "token": current_primary,
+                "source": cfg.token_source or FacebookPageConfig.TOKEN_SOURCE_OAUTH,
+                "label": old_label,
+                "status": FacebookPageConfig.TOKEN_STATUS_INVALID,
+                "expires_at": cfg.token_expires_at.isoformat() if cfg.token_expires_at else None,
+                "last_error": err_summary,
+                "added_at": timezone.now().isoformat(),
+                "added_by": "Hệ thống (Token cũ)",
+                "last_used_at": timezone.now().isoformat(),
+            })
+
+        exp_raw = promoted_item.get("expires_at")
+        parsed_exp = parse_datetime(exp_raw) if isinstance(exp_raw, str) and exp_raw else (exp_raw if hasattr(exp_raw, "isoformat") else None)
+
+        cfg.page_access_token = working_token
+        cfg.token_source = promoted_item.get("source") or FacebookPageConfig.TOKEN_SOURCE_OAUTH
+        cfg.token_account_name = promoted_item.get("label") or "Token dự phòng"
+        cfg.token_expires_at = parsed_exp
+        cfg.token_status = FacebookPageConfig.TOKEN_STATUS_ACTIVE
+        cfg.token_last_error = ""
+        cfg.token_last_checked_at = timezone.now()
+        cfg.backup_tokens = new_backups
+        cfg.save(update_fields=[
+            "page_access_token", "token_source", "token_account_name",
+            "token_expires_at", "token_status", "token_last_error",
+            "token_last_checked_at", "backup_tokens", "updated_at",
+        ])
+        new_label = cfg.token_account_name
+        _sync_page_config_in_memory(page_config, cfg)
+        promoted = True
+
+    if promoted:
+        logger.warning(
+            f"[FB Failover] Page '{page_config.page_name}' (#{page_config.id}): "
+            f"Đã tự động xoay sang Token dự phòng '{new_label}' vì '{old_label}' lỗi: {err_summary}"
+        )
+        notify_facebook_token_issue(
+            page_config,
+            severity="warning",
+            title=f"Tự động đổi Token Facebook: {page_config.page_name}",
+            message=(
+                f"Token chính ({old_label}) vừa bị lỗi xác thực ({err_summary}). "
+                f"Hệ thống đã tự động chuyển sang Token dự phòng '{new_label}' để AI & CSKH không bị gián đoạn. "
+                f"Vui lòng vào Cấu hình Facebook kiểm tra và bổ sung lại Token dự phòng."
+            ),
+            cooldown_seconds=1800,
+        )
+
+
+def _mark_all_tokens_failed(page_config, failed_attempts: list):
+    """Đánh dấu toàn bộ Token đã thử đều hỏng và bắn cảnh báo khẩn cho Admin."""
+    from facebook_integration.models import FacebookPageConfig
+
+    failed_map = {(a["token"] or "").strip(): str(a.get("error") or "Token hết hiệu lực") for a in failed_attempts if a.get("token")}
+    last_err = str(failed_attempts[-1].get("error") if failed_attempts else "Token hết hiệu lực")[:500]
+
+    with transaction.atomic():
+        cfg = FacebookPageConfig.objects.select_for_update().get(pk=page_config.pk)
+        current_primary = (cfg.page_access_token or "").strip()
+        if current_primary and current_primary not in failed_map and cfg.token_status == FacebookPageConfig.TOKEN_STATUS_ACTIVE:
+            # Worker khác đã cập nhật token mới hợp lệ trong lúc đang chạy
+            _sync_page_config_in_memory(page_config, cfg)
+            return
+
+        new_backups = []
+        for entry in (cfg.backup_tokens or []):
+            if not isinstance(entry, dict):
+                continue
+            entry_copy = dict(entry)
+            t = (entry_copy.get("token") or "").strip()
+            if t in failed_map:
+                entry_copy["status"] = FacebookPageConfig.TOKEN_STATUS_INVALID
+                entry_copy["last_error"] = failed_map[t][:500]
+            new_backups.append(entry_copy)
+
+        cfg.token_status = FacebookPageConfig.TOKEN_STATUS_INVALID if cfg.page_access_token else FacebookPageConfig.TOKEN_STATUS_MISSING
+        cfg.token_last_error = failed_map.get(current_primary, last_err)[:500]
+        cfg.token_last_checked_at = timezone.now()
+        cfg.backup_tokens = new_backups
+        cfg.save(update_fields=[
+            "token_status", "token_last_error", "token_last_checked_at", "backup_tokens", "updated_at",
+        ])
+        _sync_page_config_in_memory(page_config, cfg)
+
+    logger.error(f"[FB Failover] KHẨN CẤP Page '{page_config.page_name}' (#{page_config.id}): Toàn bộ Token đều lỗi: {last_err}")
+    notify_facebook_token_issue(
+        page_config,
+        severity="error",
+        title=f"KHẨN CẤP: Token Facebook '{page_config.page_name}' đã ngừng hoạt động",
+        message=(
+            f"Toàn bộ Token của Trang '{page_config.page_name}' đều không hợp lệ ({last_err[:180]}). "
+            f"AI trả lời tự động và gửi tin nhắn tạm thời bị gián đoạn. Vui lòng vào Cấu hình Facebook kết nối lại ngay!"
+        ),
+        cooldown_seconds=3600,
+    )
+
+
+def _mark_primary_recovered(page_config):
+    """Phục hồi trạng thái active nếu Token chính vừa chạy thành công trở lại."""
+    from facebook_integration.models import FacebookPageConfig
+
+    with transaction.atomic():
+        cfg = FacebookPageConfig.objects.select_for_update().get(pk=page_config.pk)
+        if cfg.token_status != FacebookPageConfig.TOKEN_STATUS_ACTIVE or cfg.token_last_error:
+            cfg.token_status = FacebookPageConfig.TOKEN_STATUS_ACTIVE
+            cfg.token_last_error = ""
+            cfg.token_last_checked_at = timezone.now()
+            cfg.save(update_fields=["token_status", "token_last_error", "token_last_checked_at", "updated_at"])
+            _sync_page_config_in_memory(page_config, cfg)
+            clear_facebook_token_alert_cooldown(cfg.id)
+
+
+def execute_with_fb_token_failover(page_config, fn, *, is_token_error_fn=None):
+    """
+    Thực thi hàm gọi Meta Graph API `fn(token)` kèm cơ chế tự xoay Token dự phòng:
+      1. Ưu tiên dùng Token chính (nếu chưa bị đánh dấu invalid).
+      2. Nếu gặp lỗi Token hết hiệu lực (code 190/102...), lần lượt thử các Token dự phòng đang active.
+      3. Nếu Token dự phòng chạy thành công (hoặc lỗi không phải do token như #10/#551),
+         tự động đôn Token dự phòng đó lên làm Token chính và cảnh báo Admin.
+      4. Nếu tất cả Token đều lỗi -> đánh dấu invalid và gửi cảnh báo khẩn cho Admin.
+    """
+    from facebook_integration.models import FacebookPageConfig
+
+    if not page_config:
+        return {"success": False, "error": "Chưa cấu hình Trang Facebook."}
+
+    candidates = []
+    seen_tokens = set()
+
+    primary_token = (page_config.page_access_token or "").strip()
+    if primary_token and page_config.token_status != FacebookPageConfig.TOKEN_STATUS_INVALID:
+        candidates.append({"slot": "primary", "token": primary_token, "item": None})
+        seen_tokens.add(primary_token)
+
+    for entry in (page_config.backup_tokens or []):
+        if not isinstance(entry, dict):
+            continue
+        t = (entry.get("token") or "").strip()
+        if t and t not in seen_tokens and entry.get("status") != FacebookPageConfig.TOKEN_STATUS_INVALID:
+            candidates.append({"slot": "backup", "token": t, "item": entry})
+            seen_tokens.add(t)
+
+    # Nếu tất cả bị đánh dấu invalid nhưng vẫn có primary_token, thử lại 1 lần phòng trường hợp FB đã mở lại
+    if not candidates and primary_token:
+        candidates.append({"slot": "primary", "token": primary_token, "item": None})
+
+    if not candidates:
+        return {
+            "success": False,
+            "is_token_error": True,
+            "error": page_config.token_last_error or "Trang Facebook chưa có Token hợp lệ.",
+        }
+
+    def _default_is_token_error(res):
+        if not isinstance(res, dict):
+            return False
+        if res.get("is_token_error") or res.get("_is_token_error"):
+            return True
+        if res.get("success") is False:
+            return is_fb_token_invalid_error(res.get("error") or res.get("_error"))
+        return False
+
+    checker = is_token_error_fn or _default_is_token_error
+    failed_attempts = []
+    last_result = None
+
+    for cand in candidates:
+        res = fn(cand["token"])
+        last_result = res
+
+        if not checker(res):
+            if cand["slot"] == "backup":
+                _promote_backup_token_and_mark_failures(
+                    page_config, working_backup=cand, failed_attempts=failed_attempts
+                )
+            elif cand["slot"] == "primary" and page_config.token_status == FacebookPageConfig.TOKEN_STATUS_INVALID:
+                _mark_primary_recovered(page_config)
+            return res
+
+        err_msg = (
+            (res.get("error") or res.get("_error") or "Error validating access token")
+            if isinstance(res, dict)
+            else "Error validating access token"
+        )
+        failed_attempts.append({"slot": cand["slot"], "token": cand["token"], "error": err_msg})
+
+    _mark_all_tokens_failed(page_config, failed_attempts)
+    return last_result or {
+        "success": False,
+        "is_token_error": True,
+        "error": "Toàn bộ Token Facebook đều không hợp lệ.",
+    }
+
+
+def check_all_tokens_for_page(page_config, *, notify_on_issue: bool = False) -> dict:
+    """
+    Kiểm tra sức khỏe đồng thời Token chính + toàn bộ Token dự phòng của 1 Trang Facebook.
+    - Tự động đôn Token dự phòng khỏe lên nếu Token chính chết.
+    - Gửi cảnh báo nếu Token dự phòng bị chết hoặc toàn bộ Token chết (khi notify_on_issue=True).
+    """
+    from facebook_integration.models import FacebookPageConfig
+
+    app_id = page_config.get_app_id()
+    app_secret = page_config.get_app_secret()
+    now = timezone.now()
+
+    with transaction.atomic():
+        cfg = FacebookPageConfig.objects.select_for_update().get(pk=page_config.pk)
+
+        primary_tok = (cfg.page_access_token or "").strip()
+        primary_check = None
+        if primary_tok:
+            primary_check = validate_fb_page_token_live(primary_tok, app_id=app_id, app_secret=app_secret)
+            if primary_check.get("valid"):
+                cfg.token_status = FacebookPageConfig.TOKEN_STATUS_ACTIVE
+                cfg.token_last_error = ""
+                if primary_check.get("expires_at") is not None:
+                    cfg.token_expires_at = primary_check["expires_at"]
+            else:
+                # Chỉ đánh dấu invalid nếu chắc chắn là lỗi token (190/102/invalid), không đánh dấu oan khi mạng timeout
+                if primary_check.get("is_token_error"):
+                    cfg.token_status = FacebookPageConfig.TOKEN_STATUS_INVALID
+                cfg.token_last_error = str(primary_check.get("error") or "")[:500]
+        else:
+            cfg.token_status = FacebookPageConfig.TOKEN_STATUS_MISSING
+            cfg.token_last_error = ""
+
+        updated_backups = []
+        healthy_backup_idx = None
+        newly_broken_backups = []
+
+        for entry in (cfg.backup_tokens or []):
+            if not isinstance(entry, dict):
+                continue
+            item = dict(entry)
+            btok = (item.get("token") or "").strip()
+            if not btok:
+                continue
+            was_invalid = item.get("status") == FacebookPageConfig.TOKEN_STATUS_INVALID
+            bcheck = validate_fb_page_token_live(btok, app_id=app_id, app_secret=app_secret)
+            if bcheck.get("valid"):
+                item["status"] = FacebookPageConfig.TOKEN_STATUS_ACTIVE
+                item["last_error"] = ""
+                if bcheck.get("expires_at") is not None:
+                    item["expires_at"] = bcheck["expires_at"].isoformat()
+                if healthy_backup_idx is None:
+                    healthy_backup_idx = len(updated_backups)
+            else:
+                if bcheck.get("is_token_error"):
+                    item["status"] = FacebookPageConfig.TOKEN_STATUS_INVALID
+                    if not was_invalid:
+                        newly_broken_backups.append((item.get("label") or "Token dự phòng", bcheck.get("error", "")))
+                item["last_error"] = str(bcheck.get("error") or "")[:500]
+            updated_backups.append(item)
+
+        auto_promoted_label = None
+        old_primary_label = cfg.token_account_name or "Token chính cũ"
+        old_primary_err = cfg.token_last_error
+
+        # Nếu Token chính lỗi chắc chắn (invalid) mà có Token dự phòng sống -> Tự xoay ngay!
+        if cfg.token_status == FacebookPageConfig.TOKEN_STATUS_INVALID and healthy_backup_idx is not None:
+            promoted_item = updated_backups.pop(healthy_backup_idx)
+            if primary_tok:
+                updated_backups.append({
+                    "id": uuid.uuid4().hex[:12],
+                    "token": primary_tok,
+                    "source": cfg.token_source or FacebookPageConfig.TOKEN_SOURCE_OAUTH,
+                    "label": old_primary_label,
+                    "status": FacebookPageConfig.TOKEN_STATUS_INVALID,
+                    "expires_at": cfg.token_expires_at.isoformat() if cfg.token_expires_at else None,
+                    "last_error": old_primary_err,
+                    "added_at": now.isoformat(),
+                    "added_by": "Hệ thống (Token cũ)",
+                    "last_used_at": now.isoformat(),
+                })
+            exp_raw = promoted_item.get("expires_at")
+            cfg.page_access_token = promoted_item["token"]
+            cfg.token_source = promoted_item.get("source") or FacebookPageConfig.TOKEN_SOURCE_OAUTH
+            cfg.token_account_name = promoted_item.get("label") or "Token dự phòng"
+            cfg.token_expires_at = parse_datetime(exp_raw) if isinstance(exp_raw, str) and exp_raw else None
+            cfg.token_status = FacebookPageConfig.TOKEN_STATUS_ACTIVE
+            cfg.token_last_error = ""
+            auto_promoted_label = cfg.token_account_name
+
+        cfg.token_last_checked_at = now
+        cfg.backup_tokens = updated_backups
+        cfg.save(update_fields=[
+            "page_access_token", "token_source", "token_account_name",
+            "token_expires_at", "token_status", "token_last_error",
+            "token_last_checked_at", "backup_tokens", "updated_at",
+        ])
+        _sync_page_config_in_memory(page_config, cfg)
+
+    if notify_on_issue:
+        if auto_promoted_label:
+            notify_facebook_token_issue(
+                cfg,
+                severity="warning",
+                title=f"Tự động đổi Token Facebook: {cfg.page_name}",
+                message=(
+                    f"Kiểm tra định kỳ phát hiện Token chính ({old_primary_label}) không còn hợp lệ ({old_primary_err[:150]}). "
+                    f"Hệ thống đã tự động chuyển sang Token dự phòng '{auto_promoted_label}'."
+                ),
+                cooldown_seconds=3600,
+            )
+        elif cfg.token_status == FacebookPageConfig.TOKEN_STATUS_INVALID:
+            notify_facebook_token_issue(
+                cfg,
+                severity="error",
+                title=f"KHẨN CẤP: Token Facebook '{cfg.page_name}' đã ngừng hoạt động",
+                message=(
+                    f"Toàn bộ Token của Trang '{cfg.page_name}' đều không hợp lệ ({cfg.token_last_error[:180]}). "
+                    f"Vui lòng vào Cấu hình Facebook để kết nối lại ngay."
+                ),
+                cooldown_seconds=7200,
+            )
+        elif newly_broken_backups:
+            names = ", ".join(b[0] for b in newly_broken_backups)
+            notify_facebook_token_issue(
+                cfg,
+                severity="backup_warning",
+                title=f"Cảnh báo Token dự phòng Facebook lỗi: {cfg.page_name}",
+                message=(
+                    f"Token dự phòng ({names}) của Trang '{cfg.page_name}' vừa hết hiệu lực. "
+                    f"Token chính vẫn đang hoạt động, nhưng bạn nên kết nối lại Token dự phòng để đảm bảo an toàn."
+                ),
+                cooldown_seconds=14400,
+            )
+
+    return {
+        "primary_status": cfg.token_status,
+        "primary_valid": cfg.is_token_valid,
+        "primary_error": cfg.token_last_error,
+        "auto_promoted_to": auto_promoted_label,
+        "active_backup_count": cfg.active_backup_count,
+        "total_backup_count": len(cfg.backup_tokens or []),
+        "backup_results": [
+            {
+                "id": b.get("id"),
+                "label": b.get("label"),
+                "source": b.get("source"),
+                "status": b.get("status"),
+                "last_error": b.get("last_error", ""),
+            }
+            for b in (cfg.backup_tokens or [])
+        ],
+    }
 
 
 # ── Facebook Handover Protocol ───────────────────────────────────────────────
@@ -120,7 +824,7 @@ def send_via_conversation_api(
         if "error" in resp_data:
             err = resp_data["error"]
             logger.error(f"[Facebook] send_via_conversation_api lỗi: {err}")
-            return {"success": False, "error": err.get("message", "Lỗi gửi qua Conversations API")}
+            return _fb_error_result(err, "Lỗi gửi qua Conversations API")
         msg_id = resp_data.get("id") or resp_data.get("message_id")
         logger.info(f"[Facebook] send_via_conversation_api thành công: {msg_id}")
         return {"success": True, "message_id": msg_id}
@@ -368,12 +1072,12 @@ def send_facebook_message(
                         resp2 = requests.post(url, params=params, data=data, files=files2, timeout=30)
                         resp_data2 = resp2.json()
                         if "error" in resp_data2:
-                            return {"success": False, "error": resp_data2["error"].get("message", "Lỗi gửi file sau khi lấy lại quyền thread")}
+                            return _fb_error_result(resp_data2["error"], "Lỗi gửi file sau khi lấy lại quyền thread")
                         last_message_id = resp_data2.get("message_id")
                     else:
                         return {"success": False, "error": "Hội thoại đang bị kiểm soát bởi Meta AI. Không thể gửi file."}
                 else:
-                    return {"success": False, "error": err.get("message", "Lỗi gửi file lên Meta")}
+                    return _fb_error_result(err, "Lỗi gửi file lên Meta")
             else:
                 last_message_id = resp_data.get("message_id")
         except Exception as e:
@@ -403,12 +1107,12 @@ def send_facebook_message(
                         resp2 = requests.post(url, params=params, json=payload, timeout=15)
                         resp_data2 = resp2.json()
                         if "error" in resp_data2:
-                            return {"success": False, "error": resp_data2["error"].get("message", "Lỗi gửi attachment URL sau khi lấy lại quyền thread")}
+                            return _fb_error_result(resp_data2["error"], "Lỗi gửi attachment URL sau khi lấy lại quyền thread")
                         last_message_id = resp_data2.get("message_id")
                     else:
                         return {"success": False, "error": "Hội thoại đang bị kiểm soát bởi Meta AI. Không thể gửi file đính kèm."}
                 else:
-                    return {"success": False, "error": err.get("message", "Lỗi gửi attachment URL")}
+                    return _fb_error_result(err, "Lỗi gửi attachment URL")
             else:
                 last_message_id = resp_data.get("message_id")
         except Exception as e:
@@ -444,7 +1148,7 @@ def send_facebook_message(
                             if "error" in resp_data2:
                                 logger.error(f"[Facebook] Vẫn lỗi sau take_thread_control: {resp_data2['error']}")
                                 if not last_message_id:
-                                    return {"success": False, "error": resp_data2["error"].get("message", "Lỗi gửi sau khi lấy lại quyền thread")}
+                                    return _fb_error_result(resp_data2["error"], "Lỗi gửi sau khi lấy lại quyền thread")
                             else:
                                 last_message_id = resp_data2.get("message_id") or last_message_id
                         except Exception as e2:
@@ -504,7 +1208,7 @@ def send_facebook_message(
                             }
                 else:
                     if not last_message_id:
-                        return {"success": False, "error": err.get("message", "Lỗi gửi tin nhắn")}
+                        return _fb_error_result(err, "Lỗi gửi tin nhắn")
             else:
                 last_message_id = resp_data.get("message_id") or last_message_id
         except Exception as e:
@@ -545,7 +1249,15 @@ def get_fb_user_profile(page_access_token: str, psid: str) -> dict:
                 time.sleep(1)
                 continue
             else:
-                logger.error(f"[Facebook] Graph API Error getting profile for {psid}: {data.get('error')}")
+                err = data.get("error")
+                logger.error(f"[Facebook] Graph API Error getting profile for {psid}: {err}")
+                if is_fb_token_invalid_error(err):
+                    return {
+                        "name": "",
+                        "avatar": "",
+                        "_is_token_error": True,
+                        "_error": err.get("message", "Token error") if isinstance(err, dict) else str(err),
+                    }
                 break
         except Exception as e:
             logger.error(f"[Facebook] Error getting user profile for {psid} (attempt {attempt+1}): {e}")
@@ -553,6 +1265,40 @@ def get_fb_user_profile(page_access_token: str, psid: str) -> dict:
                 import time
                 time.sleep(1)
     return {"name": "", "avatar": ""}
+
+
+def get_fb_user_profile_for_page(page_config, psid: str) -> dict:
+    """Lấy profile khách hàng kèm cơ chế tự xoay Token dự phòng nếu Token chính lỗi."""
+    res = execute_with_fb_token_failover(
+        page_config,
+        lambda tok: get_fb_user_profile(tok, psid),
+        is_token_error_fn=lambda r: isinstance(r, dict) and bool(r.get("_is_token_error")),
+    )
+    if not isinstance(res, dict):
+        return {"name": "", "avatar": ""}
+    return {"name": res.get("name", ""), "avatar": res.get("avatar", "")}
+
+
+def send_fb_typing_on(page_config, recipient_psid: str) -> bool:
+    """Gửi hiệu ứng đang soạn tin (typing_on) kèm tự xoay Token dự phòng."""
+    def _send_typing(tok):
+        try:
+            url = f"{FB_GRAPH_API_BASE}/me/messages"
+            resp = requests.post(
+                url,
+                params={"access_token": tok},
+                json={"recipient": {"id": recipient_psid}, "sender_action": "typing_on"},
+                timeout=5,
+            )
+            data = resp.json()
+            if "error" in data:
+                return _fb_error_result(data["error"], "typing_on failed")
+            return {"success": True}
+        except Exception as e:
+            return {"success": False, "error": str(e), "is_token_error": False}
+
+    res = execute_with_fb_token_failover(page_config, _send_typing)
+    return bool(isinstance(res, dict) and res.get("success"))
 
 
 # ── Facebook OAuth Flow ───────────────────────────────────────────────────────
@@ -758,8 +1504,8 @@ def process_fb_webhook_message(entry: dict):
             else:
                 msg_text = title
 
-        # Lấy thông tin profile khách
-        profile = get_fb_user_profile(page_config.page_access_token, customer_psid)
+        # Lấy thông tin profile khách (hỗ trợ tự xoay Token dự phòng)
+        profile = get_fb_user_profile_for_page(page_config, customer_psid)
 
         # Tạo hoặc cập nhật FacebookLead
         lead, created = FacebookLead.objects.get_or_create(
@@ -1204,25 +1950,44 @@ def sync_lead_messages(lead, limit_messages: int = 100) -> dict:
     from django.utils.dateparse import parse_datetime
 
     page_config = lead.page_config
-    if not page_config or not page_config.page_access_token:
-        raise ValueError("Hội thoại này chưa được liên kết với Trang Facebook hợp lệ.")
+    if not page_config or not page_config.has_any_valid_token:
+        raise ValueError("Hội thoại này chưa được liên kết với Trang Facebook có Token hợp lệ.")
 
-    token = page_config.page_access_token
     psid = lead.fb_user_id
     page_id = str(page_config.page_id)
 
-    # Bước 1: Tìm conversation_id qua /conversations?user_id={psid}
+    # Bước 1: Tìm conversation_id qua /conversations?user_id={psid} (kèm failover token)
     conv_url = f"{FB_GRAPH_API_BASE}/{page_id}/conversations"
-    conv_params = {
-        "user_id": psid,
-        "fields": "id,updated_time,snippet,unread_count,participants",
-        "access_token": token,
-        "limit": 1,
-    }
+
+    def _fetch_conv(tok):
+        try:
+            resp = requests.get(
+                conv_url,
+                params={
+                    "user_id": psid,
+                    "fields": "id,updated_time,snippet,unread_count,participants",
+                    "access_token": tok,
+                    "limit": 1,
+                },
+                timeout=10,
+            )
+            data = resp.json()
+            if "error" in data:
+                return _fb_error_result(data["error"], "Lỗi tìm conversation_id")
+            return {"success": True, "data": data}
+        except Exception as ex:
+            return {"success": False, "error": str(ex), "is_token_error": False}
+
+    conv_res = execute_with_fb_token_failover(page_config, _fetch_conv)
+    if not conv_res.get("success"):
+        err_msg = conv_res.get("error", "Không thể tìm thấy hội thoại")
+        logger.error(f"[SyncLeadMessages] Lỗi tìm conversation_id: {err_msg}")
+        raise ValueError(f"Không thể tìm thấy hội thoại trên Facebook: {err_msg}")
+
+    token = page_config.page_access_token
     conv_id = None
     try:
-        resp = requests.get(conv_url, params=conv_params, timeout=10)
-        resp_data = resp.json()
+        resp_data = conv_res.get("data", {})
         convs = resp_data.get("data", [])
         if convs:
             conv = convs[0]
@@ -1259,7 +2024,7 @@ def sync_lead_messages(lead, limit_messages: int = 100) -> dict:
         else:
             logger.warning(f"[SyncLeadMessages] Không tìm thấy conversation_id cho PSID={psid}")
     except Exception as e:
-        logger.error(f"[SyncLeadMessages] Lỗi tìm conversation_id: {e}")
+        logger.error(f"[SyncLeadMessages] Lỗi xử lý conversation metadata: {e}")
         raise ValueError(f"Không thể tìm thấy hội thoại trên Facebook: {e}")
 
     if not conv_id:
@@ -1373,15 +2138,13 @@ def sync_page_conversations_history(page_config, max_conversations: int = 100, l
     Kéo danh sách hội thoại cũ (/conversations) và tin nhắn (/messages)
     cho một Trang Facebook từ Graph API.
     """
-    if not page_config.page_access_token or not page_config.page_id:
+    if not page_config.has_any_valid_token or not page_config.page_id:
         raise ValueError("Trang Facebook chưa có Page ID hoặc Page Access Token hợp lệ.")
 
-    token = page_config.page_access_token
     page_id = str(page_config.page_id)
     url = f"{FB_GRAPH_API_BASE}/{page_id}/conversations"
-    params = {
+    base_params = {
         "fields": "id,participants,updated_time,snippet,unread_count,message_count",
-        "access_token": token,
         "limit": min(max_conversations, 100),
     }
 
@@ -1391,16 +2154,41 @@ def sync_page_conversations_history(page_config, max_conversations: int = 100, l
     from facebook_integration.models import FacebookLead, FacebookMessage
     from django.utils.dateparse import parse_datetime
 
+    is_first_page = True
     while url and synced_conversations < max_conversations:
-        try:
-            resp = requests.get(url, params=params, timeout=15)
-            if resp.status_code != 200:
-                logger.error(f"[SyncHistory] Lỗi gọi API /conversations: {resp.status_code} - {resp.text}")
+        if is_first_page:
+            def _fetch_convs_page(tok):
+                try:
+                    p = dict(base_params)
+                    p["access_token"] = tok
+                    r = requests.get(url, params=p, timeout=15)
+                    d = r.json()
+                    if "error" in d:
+                        return _fb_error_result(d["error"], f"HTTP {r.status_code}")
+                    if r.status_code != 200:
+                        return {"success": False, "error": f"HTTP {r.status_code}", "is_token_error": False}
+                    return {"success": True, "data": d}
+                except Exception as ex:
+                    return {"success": False, "error": str(ex), "is_token_error": False}
+
+            res = execute_with_fb_token_failover(page_config, _fetch_convs_page)
+            if not res.get("success"):
+                logger.error(f"[SyncHistory] Lỗi gọi API /conversations: {res.get('error')}")
                 break
-            data = resp.json()
-        except Exception as e:
-            logger.error(f"[SyncHistory] Lỗi kết nối Graph API: {e}")
-            break
+            data = res.get("data", {})
+            is_first_page = False
+        else:
+            try:
+                resp = requests.get(url, timeout=15)
+                if resp.status_code != 200:
+                    logger.error(f"[SyncHistory] Lỗi gọi API /conversations (next): {resp.status_code} - {resp.text}")
+                    break
+                data = resp.json()
+            except Exception as e:
+                logger.error(f"[SyncHistory] Lỗi kết nối Graph API: {e}")
+                break
+
+        token = page_config.page_access_token
 
         conv_list = data.get("data", [])
         if not conv_list:
@@ -1642,7 +2430,7 @@ def send_facebook_carousel(page_access_token: str, recipient_psid: str, elements
         resp_data = resp.json()
         if "error" in resp_data:
             logger.error(f"[Facebook] Carousel Error: {resp_data['error']}")
-            return {"success": False, "error": resp_data["error"].get("message", "Lỗi gửi Facebook Carousel")}
+            return _fb_error_result(resp_data["error"], "Lỗi gửi Facebook Carousel")
         return {"success": True, "message_id": resp_data.get("message_id")}
     except Exception as e:
         logger.error(f"[Facebook] Exception Carousel: {e}")
@@ -1752,25 +2540,29 @@ def format_bot_response_text(template: str, customer_name: str = "") -> str:
     text = template.replace("{name}", name)
     return process_spintax(text)
 
-def fb_like_comment(page_token: str, comment_id: str) -> bool:
-    """Gọi Graph API để Thích (Like) bình luận dưới danh nghĩa Fanpage."""
+def fb_like_comment_with_status(page_token: str, comment_id: str) -> dict:
+    """Gọi Graph API để Thích (Like) bình luận dưới danh nghĩa Fanpage, trả về dict trạng thái."""
     if not page_token or not comment_id:
-        return False
-    import requests
+        return {"success": False, "error": "Thiếu thông tin", "is_token_error": False}
     url = f"https://graph.facebook.com/v22.0/{comment_id}/likes"
     try:
         resp = requests.post(url, params={"access_token": page_token}, timeout=8)
         data = resp.json()
-        return resp.status_code == 200 and data.get("success", False)
+        if "error" in data:
+            return _fb_error_result(data["error"], "Lỗi like comment")
+        return {"success": resp.status_code == 200 and bool(data.get("success", False))}
     except Exception as e:
         logger.error(f"[FB Bot] Exception like comment {comment_id}: {e}")
-        return False
+        return {"success": False, "error": str(e), "is_token_error": False}
+
+def fb_like_comment(page_token: str, comment_id: str) -> bool:
+    """Gọi Graph API để Thích (Like) bình luận dưới danh nghĩa Fanpage."""
+    return bool(fb_like_comment_with_status(page_token, comment_id).get("success"))
 
 def fb_reply_comment(page_token: str, comment_id: str, message: str) -> dict:
     """Gọi Graph API để Trả lời công khai bình luận dưới danh nghĩa Fanpage."""
     if not page_token or not comment_id or not message:
         return {"success": False, "error": "Thiếu thông tin"}
-    import requests
     url = f"https://graph.facebook.com/v22.0/{comment_id}/comments"
     try:
         resp = requests.post(
@@ -1781,7 +2573,7 @@ def fb_reply_comment(page_token: str, comment_id: str, message: str) -> dict:
         )
         data = resp.json()
         if "error" in data:
-            return {"success": False, "error": data["error"].get("message", "Lỗi reply comment")}
+            return _fb_error_result(data["error"], "Lỗi reply comment")
         return {"success": True, "comment_id": data.get("id")}
     except Exception as e:
         logger.error(f"[FB Bot] Exception reply comment {comment_id}: {e}")
@@ -1791,7 +2583,6 @@ def fb_send_private_reply(page_token: str, comment_id: str, message: str) -> dic
     """Gọi Graph API gửi tin nhắn riêng (Private Message) từ comment của khách."""
     if not page_token or not comment_id or not message:
         return {"success": False, "error": "Thiếu thông tin"}
-    import requests
     url = f"https://graph.facebook.com/v22.0/me/messages"
     try:
         resp = requests.post(
@@ -1805,7 +2596,7 @@ def fb_send_private_reply(page_token: str, comment_id: str, message: str) -> dic
         )
         data = resp.json()
         if "error" in data:
-            return {"success": False, "error": data["error"].get("message", "Lỗi gửi Private Reply")}
+            return _fb_error_result(data["error"], "Lỗi gửi Private Reply")
         return {"success": True, "message_id": data.get("message_id")}
     except Exception as e:
         logger.error(f"[FB Bot] Exception private reply for comment {comment_id}: {e}")
@@ -1815,7 +2606,6 @@ def fb_get_page_published_posts(page_token: str, limit: int = 25) -> list:
     """Lấy danh sách bài viết gần đây của Fanpage để chọn nhanh trong Post Rules."""
     if not page_token:
         return []
-    import requests
     url = f"https://graph.facebook.com/v22.0/me/published_posts"
     try:
         resp = requests.get(
@@ -1832,6 +2622,30 @@ def fb_get_page_published_posts(page_token: str, limit: int = 25) -> list:
     except Exception as e:
         logger.error(f"[FB Bot] Exception get published posts: {e}")
         return []
+
+
+def fb_get_page_published_posts_for_page(page_config, limit: int = 25) -> list:
+    """Lấy danh sách bài viết gần đây kèm tự xoay Token dự phòng nếu Token chính lỗi."""
+    def _fetch(tok):
+        try:
+            resp = requests.get(
+                "https://graph.facebook.com/v22.0/me/published_posts",
+                params={
+                    "access_token": tok,
+                    "fields": "id,message,created_time,permalink_url,full_picture",
+                    "limit": limit,
+                },
+                timeout=10,
+            )
+            data = resp.json()
+            if "error" in data:
+                return _fb_error_result(data["error"], "Lỗi tải bài viết")
+            return {"success": True, "posts": data.get("data", [])}
+        except Exception as e:
+            return {"success": False, "error": str(e), "is_token_error": False}
+
+    res = execute_with_fb_token_failover(page_config, _fetch)
+    return res.get("posts", []) if isinstance(res, dict) and res.get("success") else []
 
 def _clean_post_id(raw_post_id: str) -> list:
     """Tách và chuẩn hóa Post ID (ví dụ: '102938_987654', '#987654' -> ['102938_987654', '987654'])."""
@@ -1879,8 +2693,8 @@ def process_fb_comment_bot_event(page_id: str, value: dict):
 
     # 2. Tìm cấu hình Fanpage
     page_config = FacebookPageConfig.objects.filter(page_id=page_id, is_active=True).first()
-    if not page_config or not page_config.page_access_token:
-        logger.warning(f"[FB Bot Comment] No active FacebookPageConfig or token found for page_id={page_id}")
+    if not page_config or not page_config.has_any_valid_token:
+        logger.warning(f"[FB Bot Comment] No active FacebookPageConfig or valid token found for page_id={page_id}")
         return
 
     # Nếu Bot chưa được bật cho Page này -> dừng
@@ -1888,15 +2702,24 @@ def process_fb_comment_bot_event(page_id: str, value: dict):
         logger.info(f"[FB Bot Comment] Bot is disabled (enable_bot=False) for page {page_config.page_name}")
         return
 
-    page_token = page_config.page_access_token
     company = page_config.company
+
+    def _bot_like():
+        r = execute_with_fb_token_failover(page_config, lambda tok: fb_like_comment_with_status(tok, comment_id))
+        return bool(isinstance(r, dict) and r.get("success"))
+
+    def _bot_reply(msg_body):
+        return execute_with_fb_token_failover(page_config, lambda tok: fb_reply_comment(tok, comment_id, msg_body))
+
+    def _bot_private_reply(msg_body):
+        return execute_with_fb_token_failover(page_config, lambda tok: fb_send_private_reply(tok, comment_id, msg_body))
 
     # 3. Tính năng Bắt ID Bài Viết Tự Động (POSTID)
     if comment_text.upper() == "POSTID":
         clean_pid = _clean_post_id(post_id)[-1] if post_id else ""
         capture_post_id_redis(page_id, clean_pid or post_id)
         # Thả Like để báo hiệu cho Admin biết đã nhận diện thành công
-        fb_like_comment(page_token, comment_id)
+        _bot_like()
         FacebookBotActivityLog.objects.create(
             company=company,
             page_config=page_config,
@@ -1969,20 +2792,20 @@ def process_fb_comment_bot_event(page_id: str, value: dict):
 
         # Like
         if matched_post_rule.enable_like:
-            if fb_like_comment(page_token, comment_id):
+            if _bot_like():
                 executed_actions.append("Like cmt")
 
         # Reply Comment
         if matched_post_rule.comment_reply:
             reply_body = format_bot_response_text(matched_post_rule.comment_reply, customer_name)
-            res_rep = fb_reply_comment(page_token, comment_id, reply_body)
+            res_rep = _bot_reply(reply_body)
             if res_rep.get("success"):
                 executed_actions.append("Reply cmt")
 
         # Private Reply
         if matched_post_rule.private_message:
             inbox_body = format_bot_response_text(matched_post_rule.private_message, customer_name)
-            res_inbox = fb_send_private_reply(page_token, comment_id, inbox_body)
+            res_inbox = _bot_private_reply(inbox_body)
             if res_inbox.get("success"):
                 executed_actions.append("Gửi Inbox riêng")
                 _record_bot_private_reply(page_config, sender_id, customer_name, inbox_body, res_inbox.get("message_id"))
@@ -2020,18 +2843,18 @@ def process_fb_comment_bot_event(page_id: str, value: dict):
                 rule_details = f"Tầng 2: KeywordRule #{kw_rule.id} (Khớp '{matched_kw}')"
 
                 if page_config.enable_like_comment:
-                    if fb_like_comment(page_token, comment_id):
+                    if _bot_like():
                         executed_actions.append("Like cmt")
 
                 if kw_rule.comment_reply:
                     reply_body = format_bot_response_text(kw_rule.comment_reply, customer_name)
-                    res_rep = fb_reply_comment(page_token, comment_id, reply_body)
+                    res_rep = _bot_reply(reply_body)
                     if res_rep.get("success"):
                         executed_actions.append("Reply cmt")
 
                 if kw_rule.private_message:
                     inbox_body = format_bot_response_text(kw_rule.private_message, customer_name)
-                    res_inbox = fb_send_private_reply(page_token, comment_id, inbox_body)
+                    res_inbox = _bot_private_reply(inbox_body)
                     if res_inbox.get("success"):
                         executed_actions.append("Gửi Inbox riêng")
                         _record_bot_private_reply(page_config, sender_id, customer_name, inbox_body, res_inbox.get("message_id"))
@@ -2043,7 +2866,7 @@ def process_fb_comment_bot_event(page_id: str, value: dict):
             ai_agent = page_config.ai_agent
             if ai_agent and ai_agent.is_active:
                 if page_config.enable_like_comment:
-                    if fb_like_comment(page_token, comment_id):
+                    if _bot_like():
                         executed_actions.append("Like cmt")
 
                 prompt = (
@@ -2054,18 +2877,18 @@ def process_fb_comment_bot_event(page_id: str, value: dict):
                 ai_answer = generate_raw_text(ai_agent, prompt)
                 if ai_answer:
                     # 1. Gửi tin nhắn riêng (Private Reply) trực tiếp vào Messenger của khách
-                    res_inbox = fb_send_private_reply(page_token, comment_id, ai_answer)
+                    res_inbox = _bot_private_reply(ai_answer)
                     if res_inbox.get("success"):
                         executed_actions.append("AI Inbox Messenger")
                         _record_bot_private_reply(page_config, sender_id, customer_name, ai_answer, res_inbox.get("message_id"))
                         # Đồng thời trả lời công khai 1 câu ngắn thông báo đã inbox
                         public_notice = f"Dạ em chào anh/chị {customer_name}, bên em đã gửi thông tin tư vấn chi tiết qua tin nhắn Messenger cho mình rồi ạ. Anh/chị kiểm tra hộp thư giúp em nhé ❤️"
-                        res_rep = fb_reply_comment(page_token, comment_id, public_notice)
+                        res_rep = _bot_reply(public_notice)
                         if res_rep.get("success"):
                             executed_actions.append("Reply cmt công khai")
                     else:
                         # Nếu gửi inbox riêng không thành công (hoặc bài viết không hỗ trợ), trả lời trực tiếp nội dung AI lên bình luận
-                        res_rep = fb_reply_comment(page_token, comment_id, ai_answer)
+                        res_rep = _bot_reply(ai_answer)
                         if res_rep.get("success"):
                             executed_actions.append("AI Reply cmt")
 
@@ -2078,18 +2901,18 @@ def process_fb_comment_bot_event(page_id: str, value: dict):
     if not rule_matched:
         rule_details = "Tầng 4: Cấu hình mặc định"
         if page_config.enable_like_comment:
-            if fb_like_comment(page_token, comment_id):
+            if _bot_like():
                 executed_actions.append("Like cmt")
 
         if page_config.enable_comment_reply and page_config.default_comment_reply:
             reply_body = format_bot_response_text(page_config.default_comment_reply, customer_name)
-            res_rep = fb_reply_comment(page_token, comment_id, reply_body)
+            res_rep = _bot_reply(reply_body)
             if res_rep.get("success"):
                 executed_actions.append("Reply cmt mặc định")
 
         if page_config.enable_private_message and page_config.default_private_message:
             inbox_body = format_bot_response_text(page_config.default_private_message, customer_name)
-            res_inbox = fb_send_private_reply(page_token, comment_id, inbox_body)
+            res_inbox = _bot_private_reply(inbox_body)
             if res_inbox.get("success"):
                 executed_actions.append("Gửi Inbox mặc định")
                 _record_bot_private_reply(page_config, sender_id, customer_name, inbox_body, res_inbox.get("message_id"))
@@ -2143,14 +2966,12 @@ def scan_and_reply_page_comments(page_config) -> dict:
     Quét và tự động phản hồi các bình luận mới trên các bài viết có cài đặt Post Rule
     hoặc các bài viết gần đây của Fanpage (Dự phòng và bù đắp khi Webhook Meta chưa kịp gửi).
     """
-    if not page_config.enable_bot or not page_config.page_access_token:
+    if not page_config.enable_bot or not page_config.has_any_valid_token:
         return {"processed": 0, "skipped": 0, "message": "Bot chưa bật hoặc thiếu Access Token"}
 
     import re
-    import requests
     from facebook_integration.models import FacebookPostRule, FacebookBotActivityLog
 
-    page_token = page_config.page_access_token
     page_id = str(page_config.page_id)
 
     # 1. Tìm các bài viết từ Post Rules đang bật
@@ -2163,9 +2984,9 @@ def scan_and_reply_page_comments(page_config) -> dict:
                 if c and c not in post_ids:
                     post_ids.append(c)
 
-    # Nếu không có Post Rule nào, quét 3 bài viết mới nhất của Trang
+    # Nếu không có Post Rule nào, quét 3 bài viết mới nhất của Trang (kèm failover token)
     if not post_ids:
-        recent = fb_get_page_published_posts(page_token, limit=3)
+        recent = fb_get_page_published_posts_for_page(page_config, limit=3)
         for p in recent:
             pid = p.get("id")
             if pid and pid not in post_ids:
@@ -2181,23 +3002,29 @@ def scan_and_reply_page_comments(page_config) -> dict:
 
         comments_data = []
         for tid in target_ids:
-            try:
-                resp = requests.get(
-                    f"https://graph.facebook.com/v19.0/{tid}/comments",
-                    params={
-                        "access_token": page_token,
-                        "fields": "id,message,created_time,from",
-                        "limit": 20,
-                        "order": "reverse_chronological"
-                    },
-                    timeout=10
-                )
-                data = resp.json()
-                if "data" in data and data["data"]:
-                    comments_data = data["data"]
-                    break
-            except Exception as e:
-                logger.error(f"[FB Bot Scan] Exception fetching comments for {tid}: {e}")
+            def _fetch_cmts(tok, _tid=tid):
+                try:
+                    resp = requests.get(
+                        f"https://graph.facebook.com/v19.0/{_tid}/comments",
+                        params={
+                            "access_token": tok,
+                            "fields": "id,message,created_time,from",
+                            "limit": 20,
+                            "order": "reverse_chronological",
+                        },
+                        timeout=10,
+                    )
+                    d = resp.json()
+                    if "error" in d:
+                        return _fb_error_result(d["error"], f"Lỗi tải bình luận {_tid}")
+                    return {"success": True, "data": d.get("data", [])}
+                except Exception as ex:
+                    return {"success": False, "error": str(ex), "is_token_error": False}
+
+            res_c = execute_with_fb_token_failover(page_config, _fetch_cmts)
+            if isinstance(res_c, dict) and res_c.get("success") and res_c.get("data"):
+                comments_data = res_c["data"]
+                break
 
         for cmt in comments_data:
             cmt_id = cmt.get("id")

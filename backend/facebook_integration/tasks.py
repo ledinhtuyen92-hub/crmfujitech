@@ -104,3 +104,35 @@ def cleanup_stale_bot_logs_task(days: int = 90):
         logger.info(f"[FacebookTask:CleanupBotLogs] Đã tự động xóa {deleted_count} bản ghi nhật ký Bot cũ hơn {days} ngày.")
     return {"deleted_count": deleted_count}
 
+
+@shared_task(name="facebook.check_tokens_health")
+def check_facebook_tokens_health_task():
+    """
+    Tác vụ chạy định kỳ (mỗi 30 phút):
+    Kiểm tra sức khỏe Token chính và toàn bộ Token dự phòng của các Trang Facebook đang kết nối.
+    - Nếu Token chính hỏng và có Token dự phòng khỏe -> Tự động xoay ngay.
+    - Gửi cảnh báo Chuông + Web Push cho Admin nếu phát hiện sự cố.
+    """
+    from facebook_integration.models import FacebookPageConfig
+    from facebook_integration.services import check_all_tokens_for_page
+
+    active_pages = FacebookPageConfig.objects.filter(is_active=True)
+    checked = 0
+    auto_rotated = 0
+    broken_pages = 0
+
+    for page in active_pages:
+        if not page.page_access_token and not (page.backup_tokens or []):
+            continue
+        try:
+            res = check_all_tokens_for_page(page, notify_on_issue=True)
+            checked += 1
+            if res.get("auto_promoted_to"):
+                auto_rotated += 1
+            if res.get("primary_status") == FacebookPageConfig.TOKEN_STATUS_INVALID:
+                broken_pages += 1
+        except Exception as e:
+            logger.error(f"[FacebookTask:CheckTokensHealth] Lỗi kiểm tra page {page.id} ({page.page_name}): {e}")
+
+    return {"checked": checked, "auto_rotated": auto_rotated, "broken_pages": broken_pages}
+

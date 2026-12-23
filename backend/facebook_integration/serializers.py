@@ -44,10 +44,15 @@ class FacebookQuickReplySerializer(serializers.ModelSerializer):
 class FacebookPageConfigSerializer(serializers.ModelSerializer):
     is_token_valid = serializers.BooleanField(read_only=True)
     is_token_near_expiry = serializers.BooleanField(read_only=True)
+    has_any_valid_token = serializers.BooleanField(read_only=True)
+    active_backup_count = serializers.IntegerField(read_only=True)
     resolved_app_id = serializers.CharField(source='get_app_id', read_only=True)
     assigned_to_name = serializers.CharField(source="assigned_to.full_name", read_only=True, default="")
     ai_agent_name = serializers.CharField(source="ai_agent.name", read_only=True, default="")
     token_expires_at_display = serializers.SerializerMethodField()
+    token_source_display = serializers.CharField(source="get_token_source_display", read_only=True)
+    primary_token_preview = serializers.SerializerMethodField()
+    backup_tokens_info = serializers.SerializerMethodField()
 
     class Meta:
         model = FacebookPageConfig
@@ -55,7 +60,10 @@ class FacebookPageConfigSerializer(serializers.ModelSerializer):
             "id", "page_name", "page_id",
             "use_system_config", "app_id", "resolved_app_id",
             "page_access_token", "token_expires_at", "token_expires_at_display",
-            "is_token_valid", "is_token_near_expiry",
+            "token_source", "token_source_display", "token_account_name",
+            "token_status", "token_last_error", "token_last_checked_at",
+            "primary_token_preview", "backup_tokens_info", "active_backup_count",
+            "is_token_valid", "is_token_near_expiry", "has_any_valid_token",
             "webhook_verify_token", "page_avatar", "is_active",
             "auto_create_customer_from_phone", "auto_assign_lead_to_customer_assignee", "lead_cleanup_days",
             "request_phone_template", "request_email_template",
@@ -64,7 +72,11 @@ class FacebookPageConfigSerializer(serializers.ModelSerializer):
             "enable_private_message", "default_private_message", "enable_keyword_reply", "enable_ai_fallback",
             "created_at", "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at", "is_token_valid", "is_token_near_expiry"]
+        read_only_fields = [
+            "id", "created_at", "updated_at", "is_token_valid", "is_token_near_expiry",
+            "has_any_valid_token", "active_backup_count", "token_status", "token_last_error",
+            "token_last_checked_at", "primary_token_preview", "backup_tokens_info",
+        ]
         extra_kwargs = {
             "page_access_token": {"write_only": True, "required": False},
         }
@@ -74,6 +86,47 @@ class FacebookPageConfigSerializer(serializers.ModelSerializer):
             return "Không hết hạn / Chưa rõ"
         from django.utils.timezone import localtime
         return localtime(obj.token_expires_at).strftime("%d/%m/%Y %H:%M")
+
+    def get_primary_token_preview(self, obj):
+        return FacebookPageConfig.mask_token(obj.page_access_token)
+
+    def get_backup_tokens_info(self, obj):
+        from django.utils.dateparse import parse_datetime
+        from django.utils.timezone import localtime
+        source_labels = dict(FacebookPageConfig.TOKEN_SOURCE_CHOICES)
+        items = []
+        for entry in (obj.backup_tokens or []):
+            if not isinstance(entry, dict) or not entry.get("token"):
+                continue
+            exp_raw = entry.get("expires_at")
+            exp_display = "Không hết hạn / Chưa rõ"
+            if exp_raw:
+                dt = parse_datetime(str(exp_raw)) if isinstance(exp_raw, str) else exp_raw
+                if dt:
+                    exp_display = localtime(dt).strftime("%d/%m/%Y %H:%M")
+            src = entry.get("source") or FacebookPageConfig.TOKEN_SOURCE_OAUTH
+            items.append({
+                "id": entry.get("id", ""),
+                "label": entry.get("label") or "Token dự phòng",
+                "source": src,
+                "source_display": source_labels.get(src, src),
+                "token_preview": FacebookPageConfig.mask_token(entry.get("token")),
+                "status": entry.get("status") or FacebookPageConfig.TOKEN_STATUS_ACTIVE,
+                "last_error": entry.get("last_error", ""),
+                "expires_at_display": exp_display,
+                "added_at": entry.get("added_at"),
+                "added_by": entry.get("added_by", ""),
+                "last_used_at": entry.get("last_used_at"),
+            })
+        return items
+
+    def update(self, instance, validated_data):
+        if validated_data.get("page_access_token"):
+            validated_data["token_status"] = FacebookPageConfig.TOKEN_STATUS_ACTIVE
+            validated_data["token_last_error"] = ""
+            if "token_source" not in validated_data:
+                validated_data["token_source"] = FacebookPageConfig.TOKEN_SOURCE_MANUAL
+        return super().update(instance, validated_data)
 
 
 # ── FacebookMessage ───────────────────────────────────────────────────────────
