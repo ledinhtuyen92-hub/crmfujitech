@@ -1,4 +1,4 @@
-import { AlertOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DeleteOutlined, EditOutlined, FileDoneOutlined, FileTextOutlined, MessageOutlined, MinusCircleOutlined, PlusOutlined, PrinterOutlined, SearchOutlined, UploadOutlined, PictureOutlined, CameraOutlined, TableOutlined, ToolOutlined, EnvironmentOutlined , SettingOutlined, ExclamationCircleOutlined, InfoCircleOutlined, InboxOutlined, CarOutlined, SafetyCertificateOutlined, RightOutlined, LeftOutlined, UnorderedListOutlined, LinkOutlined, ArrowRightOutlined, LockOutlined, HistoryOutlined, WarningOutlined } from '@ant-design/icons'
+import { AlertOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DeleteOutlined, EditOutlined, FileDoneOutlined, FileExcelOutlined, FileTextOutlined, MessageOutlined, MinusCircleOutlined, PlusOutlined, PrinterOutlined, SearchOutlined, UploadOutlined, PictureOutlined, CameraOutlined, TableOutlined, ToolOutlined, EnvironmentOutlined , SettingOutlined, ExclamationCircleOutlined, InfoCircleOutlined, InboxOutlined, CarOutlined, SafetyCertificateOutlined, RightOutlined, LeftOutlined, UnorderedListOutlined, LinkOutlined, ArrowRightOutlined, LockOutlined, HistoryOutlined, WarningOutlined } from '@ant-design/icons'
 import {
   Alert,
   AutoComplete,
@@ -42,6 +42,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import useDebounce from '../hooks/useDebounce'
 import api from '../utils/api'
+import { downloadExcelFile } from '../utils/exportExcel'
 import { getSafeMediaUrl } from '../utils/mediaUtils'
 import QuotationPrintView from '../components/QuotationPrintView'
 import ReceiptPrintView from '../components/ReceiptPrintView'
@@ -716,6 +717,8 @@ export default function OrderList() {
   // Drawer details
   const [drawerVisible, setDrawerVisible] = useState(false)
   const [selectedOrder, setSelectedOrder] = useState(null)
+  const [selectedRowKeys, setSelectedRowKeys] = useState([])
+  const [exportingExcel, setExportingExcel] = useState(false)
 
   // Finance modal
   const [receiptModalVisible, setReceiptModalVisible] = useState(false)
@@ -1052,6 +1055,53 @@ export default function OrderList() {
   const canRequestCredit = hasPermission('finance.request_credit')
   const canApprove = hasPermission('orders.approve')
   const canExportPdf = isCompanyAdmin || hasPermission('orders.export_pdf')
+  const canExportExcel = isCompanyAdmin || hasPermission('orders.export_pdf') || hasPermission('orders.export_excel') || hasPermission('finance.view')
+
+  const handleExportOrderExcel = async (order) => {
+    if (!order?.id) return
+    setExportingExcel(true)
+    const msgKey = `export-order-${order.id}`
+    messageApi.open({ key: msgKey, type: 'loading', content: `Đang tạo file Excel đơn ${order.order_number || ''}...`, duration: 0 })
+    try {
+      await downloadExcelFile(`/orders/orders/${order.id}/export-excel/`, {
+        fallbackFilename: `${order.order_number || `DonHang_${order.id}`}.xlsx`,
+      })
+      messageApi.open({ key: msgKey, type: 'success', content: 'Đã xuất file Excel đơn hàng!', duration: 2.5 })
+    } catch (err) {
+      messageApi.open({ key: msgKey, type: 'error', content: err.message, duration: 4 })
+    } finally {
+      setExportingExcel(false)
+    }
+  }
+
+  const handleExportAccountingExcel = async () => {
+    setExportingExcel(true)
+    const msgKey = 'export-accounting-orders'
+    const countLabel = selectedRowKeys.length > 0 ? `${selectedRowKeys.length} đơn đã chọn` : 'theo bộ lọc hiện tại'
+    messageApi.open({ key: msgKey, type: 'loading', content: `Đang xuất bảng kê Excel (${countLabel})...`, duration: 0 })
+    try {
+      const params = { include_details: 1 }
+      if (selectedRowKeys.length > 0) {
+        params.ids = selectedRowKeys.join(',')
+      } else {
+        if (statusFilter) params.status = statusFilter
+        if (financialFilter) params.financial_status = financialFilter
+        if (paymentTargetFilter) params.payment_target = paymentTargetFilter
+        if (exportFilter) params.export_status = exportFilter
+        if (salesFilter) params.created_by = salesFilter
+        if (searchQuery) params.search = searchQuery
+      }
+      await downloadExcelFile('/orders/orders/export-accounting-excel/', {
+        params,
+        fallbackFilename: `BangKe_DonHang_${dayjs().format('YYYYMMDD')}.xlsx`,
+      })
+      messageApi.open({ key: msgKey, type: 'success', content: 'Đã xuất bảng kê Excel kế toán!', duration: 2.5 })
+    } catch (err) {
+      messageApi.open({ key: msgKey, type: 'error', content: err.message, duration: 4 })
+    } finally {
+      setExportingExcel(false)
+    }
+  }
 
   // ── Fetch data ────────────────────────────────────────────────────────
   const fetchOrders = useCallback(async (page = 1) => {
@@ -3633,6 +3683,17 @@ export default function OrderList() {
         />
       </Tooltip>
 
+      {canExportExcel && (
+        <Tooltip title="Xuất Excel đơn hàng (.xlsx)">
+          <Button
+            type="text"
+            shape="circle"
+            icon={<FileExcelOutlined style={{ color: '#16a34a' }} />}
+            onClick={() => handleExportOrderExcel(record)}
+          />
+        </Tooltip>
+      )}
+
       {canEdit && record.status !== 'cancelled' && record.status !== 'completed' && (
         <Tooltip title="Sửa đơn hàng">
           <Button
@@ -4373,6 +4434,23 @@ export default function OrderList() {
                 title="Cấu hình cột hiển thị (Toàn Công ty)"
               />
             )}
+            {canExportExcel && (
+              <Button
+                size={isMobile ? 'middle' : 'large'}
+                icon={<FileExcelOutlined />}
+                loading={exportingExcel}
+                onClick={handleExportAccountingExcel}
+                style={{
+                  borderRadius: 10,
+                  fontWeight: 600,
+                  color: '#15803d',
+                  borderColor: '#86efac',
+                  background: '#f0fdf4',
+                }}
+              >
+                {selectedRowKeys.length > 0 ? `Xuất Excel (${selectedRowKeys.length} đơn)` : 'Xuất Excel Kế toán'}
+              </Button>
+            )}
             {canCreate && (
               <Button
                 type="primary"
@@ -4693,6 +4771,7 @@ export default function OrderList() {
           <Table
             scroll={{ x: 'max-content' }}
             sticky={{ offsetHeader: 0, getContainer: () => document.getElementById('main-content-scroll') }}
+            rowSelection={canExportExcel ? { selectedRowKeys, onChange: setSelectedRowKeys } : undefined}
             columns={effectiveAvailableOptionsOrder.filter(k => effectiveVisibleColumns.includes(k)).map(k => columns.find(c => c.key === k)).filter(Boolean)}
             dataSource={filteredOrders}
             rowKey="id"
@@ -5236,6 +5315,17 @@ export default function OrderList() {
               {canExportPdf && (
                 <Button type="primary" size={isMobile ? 'small' : 'middle'} icon={<PrinterOutlined />} onClick={handlePrintOrPDF} style={{ background: '#10b981', borderColor: '#10b981' }}>
                   In Đơn Hàng
+                </Button>
+              )}
+              {canExportExcel && (
+                <Button
+                  size={isMobile ? 'small' : 'middle'}
+                  icon={<FileExcelOutlined />}
+                  loading={exportingExcel}
+                  onClick={() => handleExportOrderExcel(selectedOrder)}
+                  style={{ color: '#15803d', borderColor: '#86efac', background: '#f0fdf4', fontWeight: 600 }}
+                >
+                  Xuất Excel
                 </Button>
               )}
             </Space>

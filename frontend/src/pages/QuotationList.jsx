@@ -1,4 +1,4 @@
-import { AlertOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DeleteOutlined, EditOutlined, FileDoneOutlined, FilePdfOutlined, FileTextOutlined, PlusOutlined, PrinterOutlined, SearchOutlined, SendOutlined, UserOutlined, CameraOutlined, TableOutlined , SettingOutlined } from '@ant-design/icons'
+import { AlertOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DeleteOutlined, EditOutlined, FileDoneOutlined, FileExcelOutlined, FilePdfOutlined, FileTextOutlined, PlusOutlined, PrinterOutlined, SearchOutlined, SendOutlined, UserOutlined, CameraOutlined, TableOutlined , SettingOutlined } from '@ant-design/icons'
 import { AutoComplete, Badge, Button, Card, Checkbox, Col, DatePicker, Divider, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Table, Tag, Tooltip, Typography, message, theme, Upload, Avatar, Image, List, Popover } from 'antd' 
 import dayjs from 'dayjs'
 import React, { useCallback, useEffect, useState, useRef } from 'react'
@@ -13,6 +13,7 @@ import SortableColumnOption from '../components/SortableColumnOption';
 
 import QuotationPrintView from '../components/QuotationPrintView'
 import api from '../utils/api'
+import { downloadExcelFile } from '../utils/exportExcel'
 import { getSafeMediaUrl } from '../utils/mediaUtils'
 import { useResponsive } from '../hooks/useResponsive'
 import CustomInfoInput from '../components/CustomInfoInput'
@@ -321,6 +322,25 @@ export default function QuotationList() {
   const canDelete = hasPermission('sales.delete')
   const requireApproval = hasPermission('sales.require_approval') && !isCompanyAdmin
   const canExportPdf = isCompanyAdmin || hasPermission('sales.export_pdf')
+  const canExportExcel = isCompanyAdmin || hasPermission('sales.export_pdf') || hasPermission('sales.export_excel')
+  const [exportingExcel, setExportingExcel] = useState(false)
+
+  const handleExportQuotationExcel = async (quotation) => {
+    if (!quotation?.id) return
+    setExportingExcel(true)
+    const msgKey = `export-quotation-${quotation.id}`
+    messageApi.open({ key: msgKey, type: 'loading', content: `Đang tạo file Excel báo giá ${quotation.quotation_number || ''}...`, duration: 0 })
+    try {
+      await downloadExcelFile(`/sales/quotations/${quotation.id}/export-excel/`, {
+        fallbackFilename: `${quotation.quotation_number || `BaoGia_${quotation.id}`}.xlsx`,
+      })
+      messageApi.open({ key: msgKey, type: 'success', content: 'Đã xuất file Excel báo giá!', duration: 2.5 })
+    } catch (err) {
+      messageApi.open({ key: msgKey, type: 'error', content: err.message, duration: 4 })
+    } finally {
+      setExportingExcel(false)
+    }
+  }
 
   const fetchQuotations = useCallback(async (page = 1) => {
     await Promise.resolve()
@@ -1516,6 +1536,16 @@ export default function QuotationList() {
           }}
         />
       </Tooltip>
+      {canExportExcel && (
+        <Tooltip title="Xuất Excel báo giá (.xlsx)">
+          <Button
+            type="text"
+            shape="circle"
+            icon={<FileExcelOutlined style={{ color: '#16a34a' }} />}
+            onClick={() => handleExportQuotationExcel(record)}
+          />
+        </Tooltip>
+      )}
       {(record.status === 'draft' || record.status === 'rejected') && hasPermission('sales.require_approval') ? (
         <Button
           type="default"
@@ -3917,6 +3947,17 @@ export default function QuotationList() {
                     onClick={handlePrintOrPDF}
                   >
                     In / Xuất PDF Báo Giá
+                  </Button>
+                )}
+                {canExportExcel && (
+                  <Button
+                    size={isMobile ? 'small' : 'middle'}
+                    icon={<FileExcelOutlined />}
+                    loading={exportingExcel}
+                    style={{ color: '#15803d', borderColor: '#86efac', background: '#f0fdf4', fontWeight: 600 }}
+                    onClick={() => handleExportQuotationExcel(selectedQuotation)}
+                  >
+                    Xuất Excel
                   </Button>
                 )}
               </Space>
