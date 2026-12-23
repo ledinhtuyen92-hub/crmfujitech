@@ -780,16 +780,10 @@ def process_ai_reply_facebook(lead_id, is_followup=False, trigger_msg_id=None):
         if reply_text or unique_images:
             if ai_agent.enable_human_typing:
                 import time
+                from facebook_integration.services import send_fb_typing_on
                 delay = min(len(reply_text or '') * 0.03, 5.0) # max 5s delay
-                # Facebook supports typing_on
                 try:
-                    import requests
-                    url = f"https://graph.facebook.com/v19.0/me/messages?access_token={lead.page_config.page_access_token}"
-                    payload = {
-                        "recipient": {"id": lead.fb_user_id},
-                        "sender_action": "typing_on"
-                    }
-                    requests.post(url, json=payload, timeout=5)
+                    send_fb_typing_on(lead.page_config, lead.fb_user_id)
                 except Exception as typing_err:
                     logger.warning(f"[AI Facebook] typing_on failed: {typing_err}")
                 time.sleep(delay)
@@ -805,10 +799,13 @@ def process_ai_reply_facebook(lead_id, is_followup=False, trigger_msg_id=None):
             
         products_for_carousel = []
         if product_search_keyword and auto_sync:
-            from facebook_integration.services import send_facebook_carousel
+            from facebook_integration.services import send_facebook_carousel, execute_with_fb_token_failover
             products_for_carousel = search_products_for_carousel(lead.company, product_search_keyword, limit=5)
             if products_for_carousel:
-                send_facebook_carousel(lead.page_config.page_access_token, lead.fb_user_id, products_for_carousel)
+                execute_with_fb_token_failover(
+                    lead.page_config,
+                    lambda tok: send_facebook_carousel(tok, lead.fb_user_id, products_for_carousel),
+                )
 
         if not reply_text and not unique_images and not products_for_carousel:
             # AI did not return anything to send!
@@ -857,10 +854,17 @@ def process_ai_reply_facebook(lead_id, is_followup=False, trigger_msg_id=None):
                     logger.warning(f"[AI Facebook] Không lấy được ảnh/file {img_url}: {e}")
 
                 att_type = "file" if is_file else "image"
+                from facebook_integration.services import execute_with_fb_token_failover
                 if file_obj:
-                    resp = send_facebook_message(lead.page_config.page_access_token, lead.fb_user_id, message_text="", file_obj=file_obj, attachment_type=att_type)
+                    resp = execute_with_fb_token_failover(
+                        lead.page_config,
+                        lambda tok: send_facebook_message(tok, lead.fb_user_id, message_text="", file_obj=file_obj, attachment_type=att_type),
+                    )
                 else:
-                    resp = send_facebook_message(lead.page_config.page_access_token, lead.fb_user_id, message_text="", attachment_url=img_url, attachment_type=att_type)
+                    resp = execute_with_fb_token_failover(
+                        lead.page_config,
+                        lambda tok: send_facebook_message(tok, lead.fb_user_id, message_text="", attachment_url=img_url, attachment_type=att_type),
+                    )
                     
                 if resp.get("success"):
                     FacebookMessage.objects.create(
@@ -887,9 +891,13 @@ def process_ai_reply_facebook(lead_id, is_followup=False, trigger_msg_id=None):
                 import time
                 time.sleep(1)
                 
-            # Gửi text sau cùng
+            # Gửi text sau cùng (kèm cơ chế tự xoay Token dự phòng)
             if reply_text:
-                resp = send_facebook_message(lead.page_config.page_access_token, lead.fb_user_id, message_text=reply_text)
+                from facebook_integration.services import execute_with_fb_token_failover
+                resp = execute_with_fb_token_failover(
+                    lead.page_config,
+                    lambda tok: send_facebook_message(tok, lead.fb_user_id, message_text=reply_text),
+                )
                 
                 if not resp.get("success"):
                     err_msg = resp.get("error", "Unknown error")

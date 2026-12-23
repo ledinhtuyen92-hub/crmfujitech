@@ -3,6 +3,7 @@ import {
   BulbOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
+  CloudServerOutlined,
   DeleteOutlined,
   DisconnectOutlined,
   InfoCircleOutlined,
@@ -14,6 +15,7 @@ import {
   RobotOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
+  SwapOutlined,
   UserOutlined,
   WarningOutlined,
 } from '@ant-design/icons'
@@ -21,9 +23,12 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Col,
+  Collapse,
   Descriptions,
   Divider,
+  Empty,
   Form,
   Input,
   InputNumber,
@@ -49,16 +54,37 @@ const { Title, Text, Paragraph } = Typography
 const FB_BLUE = '#1877f2'
 
 // ── Token Status Badge ────────────────────────────────────────────────────────
+function TokenSourceLabel(source) {
+  if (source === 'system_user') return 'System User (Meta BM)'
+  if (source === 'manual') return 'Nhập thủ công'
+  return 'Facebook Login'
+}
+
 function TokenStatusBadge({ config }) {
-  if (!config.is_token_valid) {
-    return <Tag icon={<CloseCircleOutlined />} color="error">Chưa có Token</Tag>
+  const backupCount = config.active_backup_count || 0
+  if (!config.primary_token_preview && backupCount === 0) {
+    return <Tag icon={<CloseCircleOutlined />} color="default" style={{ margin: 0, borderRadius: 6 }}>Chưa có Token</Tag>
+  }
+  if (config.token_status === 'invalid') {
+    if (backupCount > 0) {
+      return (
+        <Tag icon={<WarningOutlined />} color="warning" style={{ margin: 0, borderRadius: 6 }}>
+          Token chính lỗi ({backupCount} dự phòng sẵn sàng)
+        </Tag>
+      )
+    }
+    return (
+      <Tag icon={<CloseCircleOutlined />} color="error" style={{ margin: 0, borderRadius: 6 }}>
+        Token lỗi / Hết hiệu lực
+      </Tag>
+    )
   }
   if (config.is_token_near_expiry) {
-    return <Tag icon={<WarningOutlined />} color="warning">Sắp hết hạn</Tag>
+    return <Tag icon={<WarningOutlined />} color="warning" style={{ margin: 0, borderRadius: 6 }}>Sắp hết hạn</Tag>
   }
   return (
-    <Tag icon={<CheckCircleOutlined />} color="success">
-      Token hợp lệ {config.token_expires_at_display && `— ${config.token_expires_at_display}`}
+    <Tag icon={<CheckCircleOutlined />} color="success" style={{ margin: 0, borderRadius: 6 }}>
+      Token hợp lệ ({TokenSourceLabel(config.token_source)})
     </Tag>
   )
 }
@@ -78,12 +104,24 @@ export default function FacebookConfigPage() {
   const [oauthPages, setOauthPages] = useState([])       // pages returned by exchange-oauth-code
   const [selectPageModal, setSelectPageModal] = useState(false)
   const [oauthTargetConfigId, setOauthTargetConfigId] = useState(null)
+  const [oauthMode, setOauthMode] = useState('primary')   // 'primary' | 'backup'
+  const [oauthUserName, setOauthUserName] = useState('')
+  // Token & Multi-Backup Manager Modal
+  const [tokenModalPageId, setTokenModalPageId] = useState(null)
+  const [sysTokenInput, setSysTokenInput] = useState('')
+  const [sysTokenLabel, setSysTokenLabel] = useState('')
+  const [demoteOldToBackup, setDemoteOldToBackup] = useState(true)
+  const [submittingToken, setSubmittingToken] = useState(false)
+  const [checkingAllTokens, setCheckingAllTokens] = useState(false)
+  const [actionBackupId, setActionBackupId] = useState(null)
   const [form] = Form.useForm()
   const useSystemConfig = Form.useWatch('use_system_config', form)
   // Safe Delete Modal
   const [deleteModal, setDeleteModal] = useState({ open: false, page: null })
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
+
+  const tokenModalPage = pages.find(p => p.id === tokenModalPageId) || null
 
   const fetchPages = async () => {
     setLoading(true)
@@ -99,13 +137,26 @@ export default function FacebookConfigPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const fbCode = params.get('code')
-    const stateConfigId = params.get('state') || localStorage.getItem('fb_oauth_config_id')
+    const rawState = params.get('state') || ''
+    let stateConfigId = localStorage.getItem('fb_oauth_config_id')
+    let stateMode = localStorage.getItem('fb_oauth_mode') || 'primary'
+
+    if (rawState) {
+      if (rawState.includes(':')) {
+        const [cid, m] = rawState.split(':')
+        if (cid) stateConfigId = cid
+        if (m === 'backup' || m === 'primary') stateMode = m
+      } else {
+        stateConfigId = rawState
+      }
+    }
 
     if (fbCode) {
-      // Server-side redirect flow (nếu dùng)
       window.history.replaceState({}, document.title, window.location.pathname)
       localStorage.removeItem('fb_oauth_config_id')
-      handleExchangeCode(fbCode, stateConfigId)
+      localStorage.removeItem('fb_oauth_mode')
+      setOauthMode(stateMode)
+      handleExchangeCode(fbCode, stateConfigId, stateMode)
     } else {
       fetchPages()
     }
@@ -114,7 +165,7 @@ export default function FacebookConfigPage() {
       .catch(console.error)
   }, [])
 
-  const handleExchangeCode = async (code, configId) => {
+  const handleExchangeCode = async (code, configId, mode = 'primary') => {
     setLoading(true)
     try {
       const redirectUri = window.location.origin + window.location.pathname
@@ -126,6 +177,8 @@ export default function FacebookConfigPage() {
       if (res.data.pages?.length) {
         setOauthPages(res.data.pages)
         setOauthTargetConfigId(configId || res.data.config_id)
+        setOauthMode(mode)
+        setOauthUserName(res.data.oauth_user_name || '')
         setSelectPageModal(true)
       }
       fetchPages()
@@ -136,35 +189,124 @@ export default function FacebookConfigPage() {
   }
 
   // ── Facebook Login JS SDK flow (Client-side) ──────────────────────────────
-  const handleFacebookLogin = (config) => {
-    if (maintenanceMode) { message.warning('⚠️ Hệ thống đang bảo trì!'); return }
+  const handleFacebookLogin = (config, mode = 'primary') => {
+    if (maintenanceMode) { message.warning('Hệ thống đang bảo trì. Chức năng tạm khóa!'); return }
     const appId = config.resolved_app_id || config.app_id
     if (!appId) {
       message.warning('Vui lòng lưu cấu hình App ID trước khi đăng nhập.')
       return
     }
-    // Dùng Redirect OAuth flow của Facebook
     localStorage.setItem('fb_oauth_config_id', config.id)
+    localStorage.setItem('fb_oauth_mode', mode)
     const redirectUri = encodeURIComponent(window.location.origin + window.location.pathname)
     const scope = encodeURIComponent('pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement')
-    const oauthUrl = `https://www.facebook.com/v25.0/dialog/oauth?client_id=${appId}&redirect_uri=${redirectUri}&scope=${scope}&state=${config.id}&response_type=code`
+    const stateVal = encodeURIComponent(`${config.id}:${mode}`)
+    const oauthUrl = `https://www.facebook.com/v25.0/dialog/oauth?client_id=${appId}&redirect_uri=${redirectUri}&scope=${scope}&state=${stateVal}&response_type=code`
     window.location.href = oauthUrl
   }
 
   // ── Chọn trang sau OAuth ──────────────────────────────────────────────────
   const handleSelectPage = async (page) => {
+    if (maintenanceMode) { message.warning('Hệ thống đang bảo trì. Chức năng tạm khóa!'); return }
     try {
-      await api.post(`/facebook/pages/${oauthTargetConfigId}/select-page/`, {
+      const accountLabel = oauthUserName ? `FB: ${oauthUserName}` : ''
+      const res = await api.post(`/facebook/pages/${oauthTargetConfigId}/select-page/`, {
         page_id: page.id,
         page_name: page.name,
         access_token: page.access_token,
         picture: page.picture,
+        mode: oauthMode,
+        account_label: accountLabel,
       })
-      message.success(`Đã kết nối Trang: ${page.name}`)
+      message.success(res.data?.detail || `Đã kết nối Trang: ${page.name}`)
       setSelectPageModal(false)
+      if (oauthMode === 'backup') {
+        setTokenModalPageId(Number(oauthTargetConfigId))
+      }
       fetchPages()
     } catch (err) {
       message.error(err.response?.data?.error || 'Không thể kết nối trang này.')
+    }
+  }
+
+  // ── Quản lý System User Token & Token Dự Phòng ────────────────────────────
+  const openTokenManager = (page) => {
+    setSysTokenInput('')
+    setSysTokenLabel('')
+    setDemoteOldToBackup(true)
+    setTokenModalPageId(page.id)
+  }
+
+  const handleSubmitDirectToken = async (mode) => {
+    if (maintenanceMode) { message.warning('Hệ thống đang bảo trì. Chức năng tạm khóa!'); return }
+    if (!tokenModalPage) return
+    const clean = (sysTokenInput || '').trim()
+    if (!clean) {
+      message.warning('Vui lòng dán chuỗi System User Token hoặc Page Access Token.')
+      return
+    }
+    setSubmittingToken(true)
+    try {
+      const res = await api.post(`/facebook/pages/${tokenModalPage.id}/set-system-token/`, {
+        token: clean,
+        mode,
+        token_source: 'system_user',
+        label: (sysTokenLabel || '').trim() || undefined,
+        demote_old_to_backup: demoteOldToBackup,
+      })
+      message.success(res.data?.detail || 'Đã cập nhật Token thành công!')
+      setSysTokenInput('')
+      setSysTokenLabel('')
+      await fetchPages()
+    } catch (err) {
+      message.error(err.response?.data?.error || err.response?.data?.detail || 'Không thể xác thực và lưu Token.')
+    } finally {
+      setSubmittingToken(false)
+    }
+  }
+
+  const handleCheckAllTokens = async (config) => {
+    setCheckingAllTokens(true)
+    try {
+      const res = await api.post(`/facebook/pages/${config.id}/check-all-tokens/`)
+      if (res.data?.summary?.auto_promoted_to || !res.data?.summary?.primary_valid) {
+        message.warning(res.data?.detail)
+      } else {
+        message.success(res.data?.detail || 'Toàn bộ Token đang hoạt động tốt!')
+      }
+      await fetchPages()
+    } catch (err) {
+      message.error(err.response?.data?.error || 'Không thể kiểm tra danh sách Token.')
+    } finally {
+      setCheckingAllTokens(false)
+    }
+  }
+
+  const handlePromoteBackupToken = async (config, backupId) => {
+    if (maintenanceMode) { message.warning('Hệ thống đang bảo trì. Chức năng tạm khóa!'); return }
+    setActionBackupId(backupId)
+    try {
+      const res = await api.post(`/facebook/pages/${config.id}/promote-backup-token/`, { backup_id: backupId })
+      message.success(res.data?.detail || 'Đã chuyển Token dự phòng lên làm Token chính!')
+      await fetchPages()
+    } catch (err) {
+      message.error(err.response?.data?.error || 'Không thể chuyển Token dự phòng.')
+    } finally {
+      setActionBackupId(null)
+    }
+  }
+
+  const handleRemoveBackupToken = async (config, backupId) => {
+    if (maintenanceMode) { message.warning('Hệ thống đang bảo trì. Chức năng tạm khóa!'); return }
+    setActionBackupId(backupId)
+    try {
+      const res = await api.post(`/facebook/pages/${config.id}/remove-backup-token/`, { backup_id: backupId })
+      message.success(res.data?.detail || 'Đã xóa Token dự phòng.')
+      await fetchPages()
+    } catch (err) {
+      message.error(err.response?.data?.error || 'Không thể xóa Token dự phòng.')
+    } finally {
+      setActionBackupId(null)
     }
   }
 
@@ -174,15 +316,15 @@ export default function FacebookConfigPage() {
     try {
       const res = await api.post(`/facebook/pages/${config.id}/debug-token/`)
       Modal.info({
-        title: '🔍 Kiểm tra chi tiết Token Facebook',
-        width: 500,
+        title: 'Kiểm tra chi tiết Token Facebook',
+        width: isMobile ? '96vw' : 500,
         content: (
           <div style={{ marginTop: 12 }}>
             <Descriptions column={1} size="small" bordered>
               <Descriptions.Item label="Trạng thái">
                 {res.data.is_valid
-                  ? <Tag color="success">✅ Hợp lệ</Tag>
-                  : <Tag color="error">❌ Không hợp lệ</Tag>}
+                  ? <Tag icon={<CheckCircleOutlined />} color="success">Hợp lệ</Tag>
+                  : <Tag icon={<CloseCircleOutlined />} color="error">Không hợp lệ</Tag>}
               </Descriptions.Item>
               <Descriptions.Item label="Loại Token">
                 <Tag color="blue">{res.data.token_type}</Tag>
@@ -199,7 +341,7 @@ export default function FacebookConfigPage() {
               <Alert
                 type="error"
                 style={{ marginTop: 12 }}
-                message="Token không hợp lệ. Vui lòng đăng nhập lại để lấy Token mới."
+                message="Token không hợp lệ. Vui lòng dùng System User Token hoặc đăng nhập lại để lấy Token mới."
               />
             )}
           </div>
@@ -448,6 +590,13 @@ export default function FacebookConfigPage() {
                       <Text strong style={{ fontSize: isMobile ? 15.5 : 16, wordBreak: 'break-word' }}>{page.page_name}</Text>
                       <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                         <TokenStatusBadge config={page} />
+                        <Tag
+                          color={(page.active_backup_count || 0) > 0 ? 'cyan' : 'default'}
+                          icon={<SafetyCertificateOutlined />}
+                          style={{ margin: 0, borderRadius: 6 }}
+                        >
+                          {page.active_backup_count || 0} Token dự phòng
+                        </Tag>
                         <Tag color={page.is_active ? 'success' : 'error'} icon={page.is_active ? <CheckCircleOutlined /> : <WarningOutlined />} style={{ margin: 0, borderRadius: 6 }}>
                           {page.is_active ? 'Đang hoạt động' : 'Đã ngắt kết nối'}
                         </Tag>
@@ -456,7 +605,13 @@ export default function FacebookConfigPage() {
                           ? <Tag color="purple" icon={<SettingOutlined />} style={{ margin: 0, borderRadius: 6 }}>App hệ thống</Tag>
                           : <Tag color="orange" icon={<SettingOutlined />} style={{ margin: 0, borderRadius: 6 }}>App riêng</Tag>}
                       </div>
-                      <Text type="secondary" style={{ fontSize: 12, marginTop: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
+                      {page.token_account_name && (
+                        <Text type="secondary" style={{ fontSize: 12, marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <KeyOutlined style={{ color: '#64748b' }} />
+                          Token chính: <b>{page.token_account_name}</b> {page.primary_token_preview && `(${page.primary_token_preview})`}
+                        </Text>
+                      )}
+                      <Text type="secondary" style={{ fontSize: 12, marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
                         {page.auto_create_customer_from_phone
                           ? <><RobotOutlined style={{ color: '#2563eb' }} /> Tự động tạo KH khi phát hiện SĐT</>
                           : <><UserOutlined /> Thêm KH thủ công</>}
@@ -472,10 +627,24 @@ export default function FacebookConfigPage() {
                           <Button
                             type="primary"
                             icon={<LoginOutlined />}
-                            onClick={() => handleFacebookLogin(page)}
+                            onClick={() => handleFacebookLogin(page, 'primary')}
                             style={{ background: FB_BLUE, borderColor: FB_BLUE, borderRadius: 8 }}
                           >
                             Đăng nhập Facebook
+                          </Button>
+                        </Tooltip>
+                        <Tooltip title="Nhập System User Token trực tiếp & quản lý danh sách Token dự phòng tự xoay">
+                          <Button
+                            icon={<KeyOutlined />}
+                            onClick={() => openTokenManager(page)}
+                            style={{
+                              borderRadius: 8,
+                              borderColor: page.token_status === 'invalid' ? '#ef4444' : '#0284c7',
+                              color: page.token_status === 'invalid' ? '#dc2626' : '#0369a1',
+                              fontWeight: 600,
+                            }}
+                          >
+                            Token & Dự phòng ({page.active_backup_count || 0})
                           </Button>
                         </Tooltip>
                         {page.is_token_valid && (
@@ -534,6 +703,21 @@ export default function FacebookConfigPage() {
                   </div>
                 </Col>
               </Row>
+              {page.is_active && page.token_status === 'invalid' && (
+                <Alert
+                  type="error"
+                  showIcon
+                  icon={<WarningOutlined />}
+                  style={{ marginTop: 12, borderRadius: 8 }}
+                  message="Token chính đang không hợp lệ hoặc đã bị thu hồi"
+                  description={page.token_last_error || 'Vui lòng nhập System User Token hoặc thêm Token dự phòng mới để AI hoạt động trở lại.'}
+                  action={
+                    <Button size="small" type="primary" danger onClick={() => openTokenManager(page)}>
+                      Xử lý ngay
+                    </Button>
+                  }
+                />
+              )}
             </Card>
           ))}
         </div>
@@ -703,16 +887,284 @@ export default function FacebookConfigPage() {
         </Form>
       </Modal>
 
+      {/* ── Token & Multi-Backup Manager Modal ───────────────────────────── */}
+      <Modal
+        open={Boolean(tokenModalPage)}
+        title={
+          tokenModalPage ? (
+            <Space>
+              <KeyOutlined style={{ color: FB_BLUE }} />
+              <span>Quản lý Token & Dự phòng: {tokenModalPage.page_name}</span>
+            </Space>
+          ) : 'Quản lý Token & Dự phòng'
+        }
+        onCancel={() => setTokenModalPageId(null)}
+        footer={[
+          <Button key="check" icon={<SafetyCertificateOutlined />} loading={checkingAllTokens}
+            onClick={() => tokenModalPage && handleCheckAllTokens(tokenModalPage)}>
+            Kiểm tra toàn bộ Token
+          </Button>,
+          <Button key="close" type="primary" onClick={() => setTokenModalPageId(null)}>
+            Đóng
+          </Button>,
+        ]}
+        width={isMobile ? '96vw' : 720}
+        styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}
+      >
+        {tokenModalPage && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 8 }}>
+            {/* 1. Token chính hiện tại */}
+            <Card
+              size="small"
+              style={{
+                borderRadius: 10,
+                borderColor: tokenModalPage.token_status === 'invalid' ? '#fca5a5' : '#bfdbfe',
+                background: tokenModalPage.token_status === 'invalid' ? '#fef2f2' : '#f8fafc',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                <div>
+                  <Text strong style={{ fontSize: 14 }}>Token chính đang dùng</Text>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                    <TokenStatusBadge config={tokenModalPage} />
+                    {tokenModalPage.primary_token_preview && (
+                      <Tag color="geekblue" style={{ margin: 0 }}>{tokenModalPage.primary_token_preview}</Tag>
+                    )}
+                    {tokenModalPage.token_account_name && (
+                      <Tag icon={<UserOutlined />} style={{ margin: 0 }}>{tokenModalPage.token_account_name}</Tag>
+                    )}
+                  </div>
+                  {tokenModalPage.token_last_error && (
+                    <Text type="danger" style={{ fontSize: 12, display: 'block', marginTop: 6 }}>
+                      Lỗi gần nhất: {tokenModalPage.token_last_error}
+                    </Text>
+                  )}
+                </div>
+                <Button
+                  size="small"
+                  icon={<LoginOutlined />}
+                  onClick={() => handleFacebookLogin(tokenModalPage, 'primary')}
+                >
+                  Đổi qua Facebook Login
+                </Button>
+              </div>
+            </Card>
+
+            {/* 2. Nhập System User Token trực tiếp */}
+            <Card
+              size="small"
+              title={
+                <Space>
+                  <CloudServerOutlined style={{ color: '#0284c7' }} />
+                  <span>Nhập System User Token trực tiếp (Khuyên dùng)</span>
+                </Space>
+              }
+              style={{ borderRadius: 10 }}
+            >
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 12, borderRadius: 8 }}
+                message="System User Token từ Meta Business Manager không gắn với tài khoản Facebook cá nhân nên không bị mất hiệu lực khi đổi mật khẩu."
+              />
+              <Row gutter={[12, 10]}>
+                <Col xs={24} md={10}>
+                  <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>Nhãn nhận diện (tùy chọn)</Text>
+                  <Input
+                    placeholder="VD: System User Meta BM / FB Giám đốc"
+                    value={sysTokenLabel}
+                    onChange={e => setSysTokenLabel(e.target.value)}
+                  />
+                </Col>
+                <Col xs={24} md={14}>
+                  <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>Chuỗi System User Token / Page Access Token</Text>
+                  <Input.Password
+                    placeholder="Dán chuỗi EAA... lấy từ Meta Business Settings"
+                    value={sysTokenInput}
+                    onChange={e => setSysTokenInput(e.target.value)}
+                  />
+                </Col>
+                <Col xs={24}>
+                  <Checkbox
+                    checked={demoteOldToBackup}
+                    onChange={e => setDemoteOldToBackup(e.target.checked)}
+                  >
+                    Tự động giữ lại Token chính cũ (nếu còn hoạt động) đưa xuống danh sách dự phòng khi thay Token chính mới
+                  </Checkbox>
+                </Col>
+                <Col xs={24}>
+                  <Space wrap>
+                    <Button
+                      type="primary"
+                      icon={<KeyOutlined />}
+                      loading={submittingToken}
+                      onClick={() => handleSubmitDirectToken('primary')}
+                      style={{ background: FB_BLUE, borderColor: FB_BLUE }}
+                    >
+                      Đặt làm Token chính
+                    </Button>
+                    <Button
+                      icon={<PlusOutlined />}
+                      loading={submittingToken}
+                      onClick={() => handleSubmitDirectToken('backup')}
+                    >
+                      Thêm làm Token dự phòng
+                    </Button>
+                  </Space>
+                </Col>
+              </Row>
+
+              <Collapse
+                ghost
+                size="small"
+                style={{ marginTop: 8 }}
+                items={[
+                  {
+                    key: 'guide',
+                    label: <Text style={{ fontSize: 12, color: '#0369a1' }}>Hướng dẫn 4 bước lấy System User Token trên Meta Business Manager</Text>,
+                    children: (
+                      <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.7, color: '#475569' }}>
+                        <li>Truy cập <b>business.facebook.com</b> → <b>Cài đặt doanh nghiệp (Business Settings)</b> → <b>Người dùng hệ thống (System Users)</b>.</li>
+                        <li>Tạo System User vai trò <b>Quản trị viên (Admin)</b>, sau đó bấm <b>Chỉ định tài sản (Assign Assets)</b> và cấp full quyền cho <b>Trang Facebook</b> + <b>Ứng dụng CRM</b>.</li>
+                        <li>Bấm <b>Tạo mã truy cập (Generate Token)</b> → chọn App CRM → chọn thời hạn <b>Không bao giờ hết hạn (Never)</b>.</li>
+                        <li>Tích đủ quyền <code>pages_messaging</code>, <code>pages_manage_metadata</code>, <code>pages_read_engagement</code>, <code>pages_show_list</code> → Copy Token và dán vào ô trên.</li>
+                      </ol>
+                    ),
+                  },
+                ]}
+              />
+            </Card>
+
+            {/* 3. Danh sách Token dự phòng tự xoay & nút lấy thêm qua Facebook Login */}
+            <Card
+              size="small"
+              title={
+                <Space>
+                  <SafetyCertificateOutlined style={{ color: '#059669' }} />
+                  <span>Token dự phòng tự xoay ({(tokenModalPage.backup_tokens_info || []).length})</span>
+                </Space>
+              }
+              extra={
+                <Button
+                  type="primary"
+                  size="small"
+                  icon={<LoginOutlined />}
+                  onClick={() => handleFacebookLogin(tokenModalPage, 'backup')}
+                  style={{ background: '#059669', borderColor: '#059669' }}
+                >
+                  Thêm qua Đăng nhập Facebook
+                </Button>
+              }
+              style={{ borderRadius: 10 }}
+            >
+              <Paragraph type="secondary" style={{ fontSize: 12.5, marginBottom: 12 }}>
+                Khi Token chính bị lỗi (đổi mật khẩu Facebook, thu hồi phiên...), hệ thống sẽ tự động xoay sang Token dự phòng bên dưới để AI và CSKH tiếp tục trả lời ngay lập tức, đồng thời gửi cảnh báo tới Admin.
+              </Paragraph>
+
+              {(!tokenModalPage.backup_tokens_info || tokenModalPage.backup_tokens_info.length === 0) ? (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description="Chưa có Token dự phòng nào. Hãy bấm 'Thêm qua Đăng nhập Facebook' bằng tài khoản Admin khác của Trang hoặc dán System User Token ở trên."
+                />
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {tokenModalPage.backup_tokens_info.map((bk) => (
+                    <div
+                      key={bk.id}
+                      style={{
+                        border: `1px solid ${bk.status === 'invalid' ? '#fecaca' : '#d1fae5'}`,
+                        background: bk.status === 'invalid' ? '#fef2f2' : '#f0fdf4',
+                        borderRadius: 8,
+                        padding: '10px 12px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Text strong>{bk.label}</Text>
+                          <Tag color={bk.status === 'invalid' ? 'error' : 'success'} style={{ margin: 0 }}>
+                            {bk.status === 'invalid' ? 'Đã lỗi' : 'Sẵn sàng'}
+                          </Tag>
+                          <Tag color="blue" style={{ margin: 0 }}>{bk.source_display}</Tag>
+                          <Tag style={{ margin: 0 }}>{bk.token_preview}</Tag>
+                        </div>
+                        <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
+                          Thời hạn: {bk.expires_at_display}
+                          {bk.added_by ? ` • Thêm bởi: ${bk.added_by}` : ''}
+                        </Text>
+                        {bk.last_error && (
+                          <Text type="danger" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
+                            Lỗi: {bk.last_error}
+                          </Text>
+                        )}
+                      </div>
+                      <Space wrap>
+                        <Button
+                          size="small"
+                          icon={<SwapOutlined />}
+                          loading={actionBackupId === bk.id}
+                          onClick={() => handlePromoteBackupToken(tokenModalPage, bk.id)}
+                        >
+                          Đặt làm chính
+                        </Button>
+                        <Popconfirm
+                          title="Xóa Token dự phòng này?"
+                          okText="Xóa"
+                          cancelText="Hủy"
+                          onConfirm={() => handleRemoveBackupToken(tokenModalPage, bk.id)}
+                        >
+                          <Button
+                            size="small"
+                            danger
+                            icon={<DeleteOutlined />}
+                            loading={actionBackupId === bk.id}
+                          >
+                            Xóa
+                          </Button>
+                        </Popconfirm>
+                      </Space>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+        )}
+      </Modal>
+
       {/* ── Chọn Trang sau OAuth ─────────────────────────────────────────── */}
       <Modal
         open={selectPageModal}
-        title="Đăng nhập thành công! Chọn Trang Facebook để kết nối"
+        title={
+          oauthMode === 'backup'
+            ? 'Đăng nhập thành công! Chọn Trang để thêm làm Token Dự Phòng'
+            : 'Đăng nhập thành công! Chọn Trang Facebook để kết nối'
+        }
         onCancel={() => setSelectPageModal(false)}
         footer={null}
         width={isMobile ? '96vw' : 560}
       >
+        {oauthUserName && (
+          <Alert
+            type="success"
+            showIcon
+            style={{ marginBottom: 12, borderRadius: 8 }}
+            message={
+              <span>
+                Đang lấy quyền từ tài khoản Facebook: <b>{oauthUserName}</b>
+                {oauthMode === 'backup' ? ' (Lưu vào danh sách Token dự phòng tự xoay)' : ' (Đặt làm Token chính)'}
+              </span>
+            }
+          />
+        )}
         <Paragraph type="secondary" style={{ marginBottom: 16 }}>
-          Bên dưới là danh sách các Trang Facebook mà tài khoản của bạn đang quản lý. Chọn trang muốn kết nối vào CRM.
+          {oauthMode === 'backup'
+            ? 'Chọn đúng Fanpage cần bổ sung lớp Token dự phòng từ tài khoản Facebook này.'
+            : 'Bên dưới là danh sách các Trang Facebook mà tài khoản của bạn đang quản lý. Chọn trang muốn kết nối vào CRM.'}
         </Paragraph>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {oauthPages.map(pg => (
