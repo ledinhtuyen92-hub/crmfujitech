@@ -25,8 +25,8 @@ class ApprovalRequestViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         if mode == "my_requests":
             qs = qs.filter(requester=user)
         elif mode == "to_approve":
-            if user.is_superuser or user.is_company_admin:
-                # Admin/superuser thấy tất cả đang chờ duyệt
+            if user.is_superuser:
+                # Superuser thấy tất cả đang chờ duyệt
                 qs = qs.filter(status="pending")
             else:
                 # Chỉ thấy yêu cầu được chỉ định đích danh cho mình
@@ -77,7 +77,6 @@ class ApprovalRequestViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         user = request.user
         has_perm = (
             user.is_superuser
-            or user.is_company_admin
             or (user.role and user.role.permissions.filter(code="approvals.delete").exists())
         )
         if not has_perm:
@@ -98,7 +97,6 @@ class ApprovalRequestViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         user = request.user
         has_perm = (
             user.is_superuser
-            or user.is_company_admin
             or (user.role and user.role.permissions.filter(code="approvals.delete").exists())
         )
         if not has_perm:
@@ -168,8 +166,8 @@ class ApprovalRequestViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
             can_approve = True
         elif step.approver_role and step.approver_role == user.role:
             can_approve = True
-        elif user.is_superuser or user.is_company_admin:
-            can_approve = True # Admin có thể duyệt thay
+        elif user.is_superuser:
+            can_approve = True # Superuser có thể duyệt thay
 
         if not can_approve and hasattr(user, 'has_perm_code'):
             # Chỉ cho phép duyệt theo quyền chung NẾU step này không gán đích danh ai
@@ -273,7 +271,7 @@ class ApprovalRequestViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
             can_approve = True
         elif step.approver_role and step.approver_role == user.role:
             can_approve = True
-        elif user.is_superuser or user.is_company_admin:
+        elif user.is_superuser:
             can_approve = True
 
         if not can_approve and hasattr(user, 'has_perm_code'):

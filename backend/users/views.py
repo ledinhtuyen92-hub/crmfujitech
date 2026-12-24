@@ -367,8 +367,8 @@ class RoleViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
     serializer_class = RoleSerializer
     permission_classes = [ActionBasedPermission]
     action_permissions = {
-        "list": "settings.roles",
-        "retrieve": "settings.roles",
+        "list": ["settings.roles", "settings.users"],
+        "retrieve": ["settings.roles", "settings.users"],
         "create": "settings.roles",
         "update": "settings.roles",
         "partial_update": "settings.roles",
@@ -382,11 +382,18 @@ class RoleViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
 # ─────────────────────────────────────────────
 
 class UserViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
-    """CRUD nhân viên trong công ty — Company Admin tạo/sửa/xóa, nhân viên thường chỉ đọc."""
+    """CRUD nhân viên trong công ty — người có quyền settings.users (hoặc Company Admin) mới tạo/sửa/xóa."""
 
     queryset = User.objects.select_related("company", "role").prefetch_related("role__permissions")
     serializer_class = UserSerializer
-    permission_classes = [IsCompanyAdminOrReadOnly]
+    permission_classes = [permissions.IsAuthenticated, ActionBasedPermission]
+    action_permissions = {
+        "create": "settings.users",
+        "update": "settings.users",
+        "partial_update": "settings.users",
+        "destroy": "settings.users",
+        "reset_password": "settings.users",
+    }
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -529,7 +536,11 @@ class UserViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
 class PermissionViewSet(viewsets.ReadOnlyModelViewSet):
     """GET permissions — dùng để hiển thị danh sách quyền khi cấu hình vai trò."""
     serializer_class = PermissionSerializer
-    permission_classes = [IsCompanyAdmin]
+    permission_classes = [permissions.IsAuthenticated, ActionBasedPermission]
+    action_permissions = {
+        "list": "settings.roles",
+        "retrieve": "settings.roles",
+    }
     pagination_class = None
 
     def get_queryset(self):

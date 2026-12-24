@@ -445,21 +445,21 @@ export default function FloatingChatWidget() {
                   title={
                     activeConv.type === 'direct'
                       ? 'Xóa cuộc trò chuyện ở phía bạn?'
-                      : (activeConv.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin
+                      : (activeConv.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin')
                           ? 'Giải tán nhóm trò chuyện này?'
                           : 'Rời khỏi nhóm trò chuyện này?')
                   }
                   description={
                     activeConv.type === 'direct'
                       ? 'Cuộc trò chuyện sẽ được ẩn khỏi danh sách của bạn. Người đối diện vẫn giữ lịch sử trò chuyện.'
-                      : (activeConv.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin
+                      : (activeConv.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin')
                           ? 'Toàn bộ tin nhắn và dữ liệu nhóm sẽ bị xóa triệt để khỏi hệ thống.'
                           : 'Bạn sẽ rời nhóm và không nhận được tin nhắn từ nhóm này nữa.')
                   }
                   okText={
                     activeConv.type === 'direct'
                       ? 'Xóa ở phía tôi'
-                      : (activeConv.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin
+                      : (activeConv.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin')
                           ? 'Giải tán nhóm'
                           : 'Rời nhóm')
                   }
@@ -471,7 +471,7 @@ export default function FloatingChatWidget() {
                     title={
                       activeConv.type === 'direct'
                         ? 'Xóa ở phía tôi'
-                        : (activeConv.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin
+                        : (activeConv.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin')
                             ? 'Giải tán nhóm'
                             : 'Rời nhóm')
                     }

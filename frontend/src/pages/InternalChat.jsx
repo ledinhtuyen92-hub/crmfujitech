@@ -467,21 +467,21 @@ export default function InternalChat() {
                         title={
                           item.type === 'direct'
                             ? 'Xóa cuộc trò chuyện ở phía bạn?'
-                            : (item.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin
+                            : (item.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin')
                                 ? 'Giải tán nhóm trò chuyện này?'
                                 : 'Rời khỏi nhóm trò chuyện này?')
                         }
                         description={
                           item.type === 'direct'
                             ? 'Cuộc trò chuyện sẽ được ẩn khỏi danh sách của bạn. Người đối diện vẫn giữ lịch sử trò chuyện. Nếu cả hai bên đều xóa, dữ liệu sẽ được xóa triệt để.'
-                            : (item.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin
+                            : (item.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin')
                                 ? 'Toàn bộ tin nhắn và dữ liệu nhóm sẽ bị xóa triệt để khỏi hệ thống.'
                                 : 'Bạn sẽ rời nhóm và không nhận được tin nhắn từ nhóm này nữa.')
                         }
                         okText={
                           item.type === 'direct'
                             ? 'Xóa ở phía tôi'
-                            : (item.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin
+                            : (item.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin')
                                 ? 'Giải tán nhóm'
                                 : 'Rời nhóm')
                         }
@@ -497,7 +497,7 @@ export default function InternalChat() {
                           title={
                             item.type === 'direct'
                               ? 'Xóa ở phía tôi'
-                              : (item.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin
+                              : (item.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin')
                                   ? 'Giải tán nhóm'
                                   : 'Rời nhóm')
                           }
@@ -924,22 +924,22 @@ export default function InternalChat() {
                     danger: true,
                     label: isDirect
                       ? 'Xóa ở phía tôi'
-                      : (activeConversation.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin
+                      : (activeConversation.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin')
                           ? 'Giải tán nhóm trò chuyện'
                           : 'Rời khỏi nhóm trò chuyện'),
                     onClick: () => {
                       Modal.confirm({
                         title: isDirect
                           ? 'Xóa cuộc trò chuyện ở phía bạn?'
-                          : (activeConversation.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin
+                          : (activeConversation.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin')
                               ? 'Giải tán nhóm trò chuyện này?'
                               : 'Rời khỏi nhóm trò chuyện này?'),
                         content: isDirect
                           ? 'Cuộc trò chuyện sẽ được ẩn khỏi danh sách của bạn. Người đối diện vẫn giữ toàn bộ lịch sử trò chuyện. Nếu cả hai bên đều bấm xóa, hệ thống sẽ tự động xóa triệt để dữ liệu.'
-                          : (activeConversation.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin
+                          : (activeConversation.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin')
                               ? 'Toàn bộ tin nhắn và dữ liệu nhóm sẽ bị xóa triệt để khỏi hệ thống cho tất cả thành viên.'
                               : 'Bạn sẽ rời khỏi nhóm và không còn nhận được tin nhắn từ nhóm này nữa.'),
-                        okText: isDirect ? 'Xóa ở phía tôi' : (activeConversation.created_by?.id === user?.id || isCompanyAdmin || isSuperAdmin ? 'Giải tán nhóm' : 'Rời nhóm'),
+                        okText: isDirect ? 'Xóa ở phía tôi' : (activeConversation.created_by?.id === user?.id || isSuperAdmin || hasPermission('chat.manage_groups') || hasPermission('chat.admin') ? 'Giải tán nhóm' : 'Rời nhóm'),
                         okButtonProps: { danger: true },
                         cancelText: 'Hủy',
                         onOk: () => deleteConversation(activeConversation.id),

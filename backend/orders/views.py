@@ -33,14 +33,16 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         "list": "orders.view",
         "retrieve": ["orders.view", "delivery.shipper"],
         "create": "orders.create",
-        "update": ["orders.create", "orders.edit"],
-        "partial_update": ["orders.create", "orders.edit"],
-        "destroy": ["orders.create", "orders.delete"],
+        "update": "orders.edit",
+        "partial_update": "orders.edit",
+        "destroy": "orders.delete",
         "approve": "orders.approve",
         "release_fulfillment": "orders.release_fulfillment",
+        "trigger_production": "orders.approve",
         "reject": "orders.approve",
         "cancel": "orders.cancel",
-        "export_excel": ["orders.view", "delivery.shipper"],
+        "request_credit_approval": "finance.request_credit",
+        "export_excel": "orders.export_single_excel",
         "export_accounting_excel": "orders.export_excel",
     }
 
@@ -48,7 +50,7 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         qs = super().get_queryset()
         user = self.request.user
         # Phân quyền xem dữ liệu
-        if not user.is_company_admin and not user.is_superuser and not user.has_perm_code("orders.view_all"):
+        if not user.is_superuser and not user.has_perm_code("orders.view_all"):
             from django.db.models import Q
             managed_deps = user.managed_departments.all()
             
@@ -418,7 +420,7 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
                     company=order.company,
                     is_active=True,
                 ).filter(
-                    Q(is_company_admin=True)
+                    Q(is_superuser=True)
                     | Q(role__permissions__code__in=["orders.approve", "orders.release_fulfillment"])
                 ).exclude(id=self.request.user.id).distinct()
 
@@ -488,7 +490,7 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         order = self.get_object()
 
         # Kiểm tra quyền approve
-        if not request.user.is_company_admin and not request.user.has_perm_code("orders.approve"):
+        if not request.user.is_superuser and not request.user.has_perm_code("orders.approve"):
             return Response(
                 {"detail": "Bạn không có quyền duyệt đơn hàng."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -593,7 +595,7 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         """POST /api/orders/{id}/trigger_production/ - Tạo lại lệnh sản xuất thủ công"""
         order = self.get_object()
 
-        if not request.user.is_company_admin and not request.user.has_perm_code("orders.approve"):
+        if not request.user.is_superuser and not request.user.has_perm_code("orders.approve"):
             return Response({"detail": "Bạn không có quyền thực hiện."}, status=status.HTTP_403_FORBIDDEN)
 
         if order.production_orders.exists():
@@ -616,7 +618,7 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         """POST /api/orders/{id}/reject/ — Từ chối đơn hàng."""
         order = self.get_object()
 
-        if not request.user.is_company_admin and not request.user.has_perm_code("orders.approve"):
+        if not request.user.is_superuser and not request.user.has_perm_code("orders.approve"):
             return Response(
                 {"detail": "Bạn không có quyền từ chối đơn hàng."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -663,9 +665,9 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         """POST /api/orders/{id}/re-request-export/ — Gửi lại lệnh xuất kho sau khi bị từ chối."""
         order = self.get_object()
 
-        if not request.user.is_company_admin and request.user != order.created_by:
+        if not request.user.is_superuser and not request.user.has_perm_code("orders.edit") and request.user != order.created_by:
             return Response(
-                {"detail": "Chỉ người tạo đơn hoặc Quản trị viên mới được yêu cầu xuất kho lại."},
+                {"detail": "Chỉ người tạo đơn hoặc người có quyền chỉnh sửa đơn hàng mới được yêu cầu xuất kho lại."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -791,7 +793,7 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
                         company=order.company,
                         is_active=True,
                     ).filter(
-                        Q(is_company_admin=True) | Q(role__permissions__code="orders.approve")
+                        Q(is_superuser=True) | Q(role__permissions__code="orders.approve")
                     ).exclude(id=request.user.id).distinct()
 
                 for recipient in recipients:
@@ -869,7 +871,7 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
             return Response({"detail": "Người duyệt không hợp lệ hoặc đã bị vô hiệu hóa."}, status=status.HTTP_400_BAD_REQUEST)
 
         # Kiểm tra quyền duyệt nợ
-        if not approver.is_company_admin and not approver.is_superuser:
+        if not approver.is_superuser:
             if not approver.role or not approver.role.permissions.filter(code="finance.approve_credit").exists():
                 return Response(
                     {"detail": "Người duyệt được chọn không có quyền phê duyệt nợ (finance.approve_credit)."},

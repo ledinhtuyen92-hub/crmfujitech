@@ -98,7 +98,7 @@ class FacebookPageConfigViewSet(viewsets.ModelViewSet):
         "remove_backup_token": "facebook.manage_config",
         "exchange_oauth_code": "facebook.manage_config",
         "select_page": "facebook.manage_config",
-        "sync_history": ["facebook.manage_config", "facebook.view_inbox"],
+        "sync_history": "facebook.sync_history",
         "subscribe_webhook": "facebook.manage_config",
         "published_posts": ["facebook.manage_bot", "facebook.manage_config"],
         "check_captured_post_id": ["facebook.manage_bot", "facebook.manage_config"],
@@ -741,7 +741,7 @@ class FacebookLeadViewSet(mixins.UpdateModelMixin, mixins.DestroyModelMixin, vie
         # Nhân viên có quyền "facebook.view_all_inbox" thấy tất cả hội thoại
         # Nhân viên có quyền "facebook.view_unassigned_inbox" thấy: Chưa phân công + Đã phân công cho chính mình
         # Nhân viên KHÔNG có quyền đó chỉ thấy: Đã phân công cho chính mình
-        is_admin = user.is_superuser or user.is_company_admin
+        is_admin = user.is_superuser
         if not is_admin:
             has_view_all = (
                 user.role and user.role.permissions.filter(code="facebook.view_all_inbox").exists()
@@ -861,8 +861,7 @@ class FacebookLeadViewSet(mixins.UpdateModelMixin, mixins.DestroyModelMixin, vie
     def destroy(self, request, *args, **kwargs):
         has_perm = (
             request.user.is_superuser
-            or request.user.is_company_admin
-            or (request.user.role and request.user.role.permissions.filter(code="facebook.delete_conversation").exists())
+            or request.user.has_perm_code("facebook.delete_conversation")
         )
         if not has_perm:
             return Response(

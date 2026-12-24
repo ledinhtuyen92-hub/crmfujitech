@@ -85,12 +85,12 @@ def _notify_managers_new_order(order):
         from notifications.utils import notify_order_pending
         from django.db.models import Q
 
-        # Lấy users có quyền approve hoặc là company admin
+        # Lấy users có quyền approve hoặc superuser
         recipients = User.objects.filter(
             company=order.company,
             is_active=True,
         ).filter(
-            Q(is_company_admin=True)
+            Q(is_superuser=True)
             | Q(role__permissions__code="orders.approve")
         ).exclude(
             id=order.created_by_id  # Không gửi cho chính người tạo

@@ -54,6 +54,7 @@ class CustomerViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         "assign": "crm.assign",
         "round_robin_assign": "crm.auto_assign",
         "import_excel": "crm.import",
+        "export_csv": "crm.export",
         "update_sales_info": "crm.view",
     }
 
@@ -61,7 +62,7 @@ class CustomerViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         qs = super().get_queryset()
         user = self.request.user
         # Phân quyền xem dữ liệu
-        if not user.is_company_admin and not user.is_superuser and not user.has_perm_code("crm.view_all"):
+        if not user.is_superuser and not user.has_perm_code("crm.view_all"):
             managed_deps = user.managed_departments.all()
             if managed_deps.exists():
                 from django.db.models import Q, Count
@@ -161,7 +162,7 @@ class CustomerViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         default_assignee = user if user.has_perm_code("crm.auto_assign_self") else None
         
         if 'assigned_to' in serializer.validated_data:
-            if not user.is_company_admin and not user.is_superuser and not user.has_perm_code("crm.assign"):
+            if not user.is_superuser and not user.has_perm_code("crm.assign"):
                 assigned_to = default_assignee
             else:
                 assigned_to = serializer.validated_data.get('assigned_to')
@@ -173,7 +174,7 @@ class CustomerViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
     def perform_update(self, serializer):
         user = self.request.user
         if 'assigned_to' in serializer.validated_data:
-            if not user.is_company_admin and not user.is_superuser and not user.has_perm_code("crm.assign"):
+            if not user.is_superuser and not user.has_perm_code("crm.assign"):
                 serializer.validated_data.pop('assigned_to', None)
         serializer.save()
 
@@ -197,7 +198,7 @@ class CustomerViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         """
         customer = self.get_object()
 
-        if not request.user.is_company_admin and not request.user.has_perm_code("crm.assign"):
+        if not request.user.is_superuser and not request.user.has_perm_code("crm.assign"):
             return Response(
                 {"detail": "Bạn không có quyền phân công khách hàng."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -238,7 +239,7 @@ class CustomerViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         Phân bổ tự động khách hàng chưa có nhân viên theo Round-robin.
         Chỉ Company Admin mới gọi được.
         """
-        if not request.user.is_company_admin and not request.user.has_perm_code("crm.auto_assign"):
+        if not request.user.is_superuser and not request.user.has_perm_code("crm.auto_assign"):
             return Response(
                 {"detail": "Bạn không có quyền thực hiện Phân bổ khách hàng tự động."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -531,7 +532,7 @@ class CustomerContactViewSet(viewsets.ModelViewSet):
             return super().get_queryset()
         qs = self.queryset.filter(customer__company=user.company)
         
-        if not user.is_company_admin and not user.is_superuser and not user.has_perm_code("crm.view_all"):
+        if not user.is_superuser and not user.has_perm_code("crm.view_all"):
             managed_deps = user.managed_departments.all()
             if managed_deps.exists():
                 from django.db.models import Q
@@ -573,7 +574,7 @@ class CustomerInteractionViewSet(viewsets.ModelViewSet):
             return super().get_queryset()
         qs = self.queryset.filter(customer__company=user.company)
 
-        if not user.is_company_admin and not user.is_superuser and not user.has_perm_code("crm.view_all"):
+        if not user.is_superuser and not user.has_perm_code("crm.view_all"):
             managed_deps = user.managed_departments.all()
             if managed_deps.exists():
                 from django.db.models import Q

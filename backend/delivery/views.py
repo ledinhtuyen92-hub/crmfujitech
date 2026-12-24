@@ -90,7 +90,7 @@ class DeliveryOrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         user = self.request.user
 
         # Phân quyền phạm vi xem
-        if not user.is_superuser and not getattr(user, 'is_company_admin', False):
+        if not user.is_superuser:
             if not user.has_perm_code("delivery.scope_company") and not user.has_perm_code("delivery.assign"):
                 from django.db.models import Q
                 managed_deps = user.managed_departments.all()
@@ -168,7 +168,7 @@ class DeliveryOrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         from rest_framework.exceptions import PermissionDenied
         # Chỉ những ai là admin công ty hoặc có quyền tạo mới phiếu bảo hành mới được phép
         user_perms = request.user.get_permission_codes()
-        if not (request.user.is_company_admin or "warranty.create" in user_perms):
+        if not (request.user.is_superuser or "warranty.create" in user_perms):
             raise PermissionDenied("Bạn không có quyền tạo phiếu bảo hành.")
 
         delivery = self.get_object()
@@ -238,7 +238,7 @@ class WarrantyCardViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         user = self.request.user
 
         # Phân quyền phạm vi xem
-        if not user.is_superuser and not getattr(user, 'is_company_admin', False):
+        if not user.is_superuser:
             if not user.has_perm_code("warranty.scope_company"):
                 from django.db.models import Q
                 managed_deps = user.managed_departments.all()

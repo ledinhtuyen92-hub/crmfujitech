@@ -195,8 +195,9 @@ export default function DeliveryList() {
   const [availableOrders, setAvailableOrders] = useState([])
 
   const canEdit = hasPermission('delivery.edit')
-  const canCreate = hasPermission('delivery.edit') // Reuse edit permission for simplicity or use delivery.create if exists
+  const canCreate = hasPermission('delivery.create')
   const canDelete = hasPermission('delivery.delete')
+  const canAssign = hasPermission('delivery.assign')
   
   const [shippers, setShippers] = useState([])
   const [assignModalVisible, setAssignModalVisible] = useState(false)
@@ -589,7 +590,7 @@ export default function DeliveryList() {
           Giao lại
         </Button>
       )}
-      {!r.shipper_name && r.status === 'pending' && (
+      {canAssign && !r.shipper_name && r.status === 'pending' && (
         <Button
           type="text"
           style={{ color: '#10b981' }}
@@ -749,7 +750,7 @@ export default function DeliveryList() {
           <Space direction="vertical" size={2}>
             <Tag color={c.color}>{c.label}</Tag>
             {st === 'delivered' && r.has_warranty === false && (
-              (isCompanyAdmin || hasPermission('warranty.create')) ? (
+              hasPermission('warranty.create') ? (
                 <Button type="primary" danger size="small" style={{ fontSize: 11, padding: '0 8px', marginTop: 4 }} onClick={() => handleRecreateWarranty(r.id)}>
                   Tạo phiếu BH
                 </Button>

@@ -491,7 +491,7 @@ function CustomerList() {
   }, [searchQuery, statusFilter, isInactiveFilter, assignedToFilter, isNewUnattendedFilter, isUpcomingFollowUpFilter, tableSort, pageSize, tagsFilter])
 
   const fetchSalesUsers = useCallback(async () => {
-    if (!isCompanyAdmin && !hasPermission('crm.assign')) return
+    if (!hasPermission('crm.assign')) return
     await Promise.resolve()
     try {
       const res = await api.get('/users/users/')
@@ -500,7 +500,7 @@ function CustomerList() {
     } catch {
       // ignore
     }
-  }, [isCompanyAdmin, hasPermission])
+  }, [hasPermission])
 
   const fetchAllTags = useCallback(async () => {
     try {
@@ -1250,7 +1250,7 @@ function CustomerList() {
             </Checkbox>
           </Space>
 
-          {(isModuleActive('zalo') && (isCompanyAdmin || hasPermission('zalo.send_zns'))) && (
+          {(isModuleActive('zalo') && hasPermission('zalo.send_zns')) && (
             <Button 
               type="primary" 
               style={{ background: '#10b981', borderColor: '#10b981' }}
@@ -1815,7 +1815,7 @@ function CustomerList() {
             isMobile ? (
               <Dropdown menu={{
                 items: [
-                  (isModuleActive('zalo') && (isCompanyAdmin || hasPermission('zalo.send_zns'))) && {
+                  (isModuleActive('zalo') && hasPermission('zalo.send_zns')) && {
                     key: 'zns',
                     icon: <MessageOutlined style={{ color: '#10b981' }}/>,
                     label: 'Gửi ZNS',
@@ -1833,7 +1833,7 @@ function CustomerList() {
               </Dropdown>
             ) : (
               <Space>
-                {(isModuleActive('zalo') && (isCompanyAdmin || hasPermission('zalo.send_zns'))) && (
+                {(isModuleActive('zalo') && hasPermission('zalo.send_zns')) && (
                   <Button
                     type="primary"
                     icon={<MessageOutlined />}

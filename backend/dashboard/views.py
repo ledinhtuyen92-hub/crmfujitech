@@ -79,6 +79,20 @@ def get_date_range(time_filter):
     return None, None
 
 
+def _require_dashboard_perm(user):
+    if not user.is_superuser and not user.has_perm_code("dashboard.view"):
+        from rest_framework.exceptions import PermissionDenied
+        raise PermissionDenied("Bạn không có quyền xem Dashboard.")
+
+
+def _has_revenue_perm(user):
+    return (
+        user.is_superuser
+        or user.has_perm_code("dashboard.view_revenue")
+        or user.has_perm_code("reports.view_all")
+    )
+
+
 def apply_dashboard_scope(qs, request, user, user_field="created_by"):
     """
     Áp dụng filter dữ liệu dựa theo scope và phân quyền.
@@ -87,7 +101,7 @@ def apply_dashboard_scope(qs, request, user, user_field="created_by"):
     scope = request.query_params.get("scope", "personal")
     dept_id = request.query_params.get("department_id")
 
-    is_admin = user.is_company_admin or user.is_superuser
+    is_admin = user.is_superuser
     prefix = f"{user_field}__" if user_field else ""
     user_filter_key = user_field if user_field else "pk"
 
@@ -136,6 +150,7 @@ def summary(request):
     from orders.models import OrderItem
 
     user = request.user
+    _require_dashboard_perm(user)
     today = date.today()
     cf = _company_filter(user)
 
@@ -192,7 +207,7 @@ def summary(request):
     )
     # Tổng đơn chốt (approved + completed)
     order_stats["total"] = order_stats["approved"] + order_stats["completed"]
-    order_stats["revenue_in_period"] = float(revenue_in_period)
+    order_stats["revenue_in_period"] = float(revenue_in_period) if _has_revenue_perm(user) else 0.0
 
     valid_product_ids = list(Product.objects.filter(category__is_sales_target=True).values_list('id', flat=True))
     is_accessory_cond = Q(custom_data__is_custom_size=True)
@@ -213,7 +228,7 @@ def summary(request):
 
     # ── Tồn kho thấp ────────────────────────────────────────────
     low_stock_count = 0
-    if user.is_company_admin or user.has_perm_code("inventory.view"):
+    if user.is_superuser or user.has_perm_code("inventory.view"):
         stock_qs = StockLevel.objects.filter(
             product__company=user.company if user.company else None,
             min_quantity__gt=0,
@@ -222,7 +237,7 @@ def summary(request):
 
     # ── Nhân viên ───────────────────────────────────────────────
     employee_qs = User.objects.filter(cf, is_active=True)
-    if not user.is_company_admin and not user.is_superuser and not user.has_perm_code("settings.users"):
+    if not user.is_superuser and not user.has_perm_code("settings.users"):
         managed_deps = user.managed_departments.all()
         if managed_deps.exists():
             employee_qs = employee_qs.filter(department__in=managed_deps)
@@ -275,6 +290,9 @@ def revenue_chart(request):
     from django.db.models.functions import TruncMonth, TruncDay
 
     user = request.user
+    _require_dashboard_perm(user)
+    if not _has_revenue_perm(user):
+        return Response([])
     time_filter = request.query_params.get("time_filter", "month")
     
     start_date, end_date = get_date_range(time_filter)
@@ -323,6 +341,7 @@ def orders_by_status(request):
     from orders.models import Order
 
     user = request.user
+    _require_dashboard_perm(user)
     cf = _company_filter(user)
 
     order_qs = Order.objects.filter(cf)
@@ -361,6 +380,7 @@ def top_customers(request):
     from orders.models import Order
 
     user = request.user
+    _require_dashboard_perm(user)
     limit = min(int(request.query_params.get("limit", 5)), 20)
     cf = _company_filter(user)
 
@@ -401,6 +421,9 @@ def top_sellers(request):
     from decimal import Decimal
 
     user = request.user
+    _require_dashboard_perm(user)
+    if not _has_revenue_perm(user):
+        return Response([])
     cf = _company_filter(user)
     
     time_filter = request.query_params.get("time_filter", "month")
@@ -461,7 +484,7 @@ def top_sellers(request):
 def debt_stats(request):
     """
     Trả về tổng công nợ và biểu đồ công nợ (theo tháng) của các đơn hàng.
-    Kiểm tra dashboard.view_debt hoặc orders.view_all hoặc is_company_admin.
+    Kiểm tra dashboard.view_revenue hoặc reports.view_all hoặc orders.view_all.
     """
     from orders.models import Order
     from finance.models import PaymentReceipt
@@ -470,6 +493,9 @@ def debt_stats(request):
     from django.db.models.functions import TruncMonth, TruncDay
 
     user = request.user
+    _require_dashboard_perm(user)
+    if not (_has_revenue_perm(user) or user.has_perm_code("orders.view_all")):
+        return Response({"total_debt": 0, "chart_data": []})
     cf = _company_filter(user)
     
     time_filter = request.query_params.get("time_filter", "month")
@@ -545,6 +571,7 @@ def employee_stats(request):
     from django.db.models import Sum, Count, Q
     
     user = request.user
+    _require_dashboard_perm(user)
     time_filter = request.query_params.get("time_filter", "month")
     start_date, end_date = get_date_range(time_filter)
     

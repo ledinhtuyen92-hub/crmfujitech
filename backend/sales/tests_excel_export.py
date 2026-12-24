@@ -53,7 +53,11 @@ class ExcelExportTests(TestCase):
         self.role_acc = Role.objects.create(company=self.company, name="Kế toán")
         self.role_acc.permissions.set(
             Permission.objects.filter(
-                code__in=["sales.view", "sales.export_excel", "orders.view", "orders.view_all", "orders.export_excel", "finance.view"]
+                code__in=[
+                    "sales.view", "sales.export_excel",
+                    "orders.view", "orders.view_all", "orders.export_single_excel", "orders.export_excel",
+                    "finance.view",
+                ]
             )
         )
         self.role_no_export = Role.objects.create(company=self.company, name="NV Không Quyền Excel")
@@ -274,11 +278,20 @@ class ExcelExportTests(TestCase):
         resp_q = self.client.get(f"/api/sales/quotations/{self.quotation.id}/export-excel/")
         resp_o = self.client.get(f"/api/orders/orders/{self.order.id}/export-excel/")
         resp_b = self.client.get("/api/orders/orders/export-accounting-excel/")
+        # Xuất Excel báo giá tuân thủ chặt theo quyền sales.export_excel (kể cả Admin)
         self.assertEqual(resp_q.status_code, 403)
-        # Ai xem được chi tiết đơn hàng thì đều xuất được Excel đơn lẻ đó
-        self.assertEqual(resp_o.status_code, 200)
+        # Xuất Excel chi tiết đơn hàng tuân thủ chặt theo quyền orders.export_single_excel (kể cả Admin)
+        self.assertEqual(resp_o.status_code, 403)
         # Bảng kê nhiều đơn hàng vẫn khóa theo quyền orders.export_excel
         self.assertEqual(resp_b.status_code, 403)
+
+        # Có quyền orders.export_single_excel nhưng không có orders.export_excel -> xuất đơn lẻ OK, bảng kê 403
+        single_perm = Permission.objects.get(code="orders.export_single_excel")
+        self.role_no_export.permissions.add(single_perm)
+        resp_o_ok = self.client.get(f"/api/orders/orders/{self.order.id}/export-excel/")
+        resp_b_still_denied = self.client.get("/api/orders/orders/export-accounting-excel/")
+        self.assertEqual(resp_o_ok.status_code, 200)
+        self.assertEqual(resp_b_still_denied.status_code, 403)
 
     def test_simple_portrait_template_and_layout_row_formulas(self):
         portrait_snap = {

@@ -330,33 +330,33 @@ function App() {
               <Route
                 path="/settings/general"
                 element={
-                  <CompanyAdminRoute>
+                  <PermissionRoute permissionCode="settings.company">
                     <CompanyGeneralSettings />
-                  </CompanyAdminRoute>
+                  </PermissionRoute>
                 }
               />
               <Route
                 path="/settings/users"
                 element={
-                  <CompanyAdminRoute>
+                  <PermissionRoute permissionCode="settings.users">
                     <UserManagement />
-                  </CompanyAdminRoute>
+                  </PermissionRoute>
                 }
               />
               <Route
                 path="/settings/roles"
                 element={
-                  <CompanyAdminRoute>
+                  <PermissionRoute permissionCode="settings.roles">
                     <RoleManagement />
-                  </CompanyAdminRoute>
+                  </PermissionRoute>
                 }
               />
               <Route
                 path="/settings/departments"
                 element={
-                  <CompanyAdminRoute>
+                  <PermissionRoute permissionCode="settings.departments">
                     <DepartmentManagement />
-                  </CompanyAdminRoute>
+                  </PermissionRoute>
                 }
               />
               <Route

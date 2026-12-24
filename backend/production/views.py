@@ -107,7 +107,7 @@ class ProductionOrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         user = self.request.user
         
         # Scope filtering
-        is_admin = user.is_company_admin or user.is_superuser
+        is_admin = user.is_superuser
         can_scope_company = is_admin or user.has_perm_code("production.scope_company")
         can_scope_my_factory = is_admin or user.has_perm_code("production.scope_my_factory")
 
@@ -212,7 +212,7 @@ class ProductionStepViewSet(viewsets.ModelViewSet):
         if production_order_id:
             qs = qs.filter(production_order_id=production_order_id)
         # Nhân viên chỉ xem công đoạn được phân công cho mình
-        if not user.is_company_admin and not user.is_superuser:
+        if not user.is_superuser:
             if not user.has_perm_code("production.view"):
                 qs = qs.filter(assigned_to=user)
         return qs

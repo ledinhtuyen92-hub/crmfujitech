@@ -462,12 +462,12 @@ export default function FacebookInboxPage() {
   const { token } = theme.useToken()
   const { user, maintenanceMode, hasPermission, isCompanyAdmin } = useAuth()
   const { isMobile } = useResponsive()
-  const canDeleteConversation = isCompanyAdmin || user?.is_superuser || hasPermission('facebook.delete_conversation')
-  const canViewAllInbox = isCompanyAdmin || hasPermission('facebook.view_all_inbox')
-  const canChat = isCompanyAdmin || hasPermission('facebook.chat')
-  const canCreateCustomer = isCompanyAdmin || hasPermission('facebook.create_customer')
-  const canSyncHistory = isCompanyAdmin || hasPermission('facebook.sync_history')
-  const canManageConfig = isCompanyAdmin || user?.is_superuser || hasPermission('facebook.manage_config')
+  const canDeleteConversation = user?.is_superuser || hasPermission('facebook.delete_conversation')
+  const canViewAllInbox = hasPermission('facebook.view_all_inbox')
+  const canChat = hasPermission('facebook.chat')
+  const canCreateCustomer = hasPermission('facebook.create_customer')
+  const canSyncHistory = hasPermission('facebook.sync_history')
+  const canManageConfig = user?.is_superuser || hasPermission('facebook.manage_config')
   // Resizable columns
   const [leftColWidth, setLeftColWidth] = useState(270)
   const [rightColWidth, setRightColWidth] = useState(260)
@@ -745,7 +745,7 @@ export default function FacebookInboxPage() {
       const active = data.filter(e => e.is_active !== false)
       // Chỉ giữ nhân viên có quyền liên quan đến module Facebook hoặc là admin
       const withFb = active.filter(e => {
-        if (e.is_superuser || e.is_company_admin) return true
+        if (e.is_superuser) return true
         const perms = e.permissions || []
         return perms.some(p => typeof p === 'string' ? p.startsWith('facebook.') : (p.codename || '').startsWith('facebook.'))
       })
@@ -1342,7 +1342,7 @@ export default function FacebookInboxPage() {
                         style={{ width: '100%' }}
                         value={selectedLead.assigned_to || ''}
                         allowClear
-                        disabled={!isCompanyAdmin && !hasPermission('facebook.assign')}
+                        disabled={!hasPermission('facebook.assign')}
                         onChange={val => handleAssign(val || null)}
                         options={[{ value: '', label: '-- Chưa phân công --' }, ...(employees || []).map(e => ({ value: e.id, label: e.full_name || e.username }))]}
                       />
