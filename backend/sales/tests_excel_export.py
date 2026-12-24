@@ -359,3 +359,91 @@ class ExcelExportTests(TestCase):
         self.assertTrue(any("*50/100" in v for v in formula_values))
         self.assertTrue(any(v.startswith("=MAX(0,") for v in formula_values))
 
+    def test_product_image_high_res_and_merged_cell_scaling(self):
+        import zipfile
+
+        hi_res_png = _make_png_bytes((30, 60, 120), (600, 800))
+        hi_prod = Product.objects.create(
+            company=self.company,
+            category=self.category,
+            sku="DOOR-HIRES",
+            name="Cửa Composite Cao Cấp HD",
+            unit="bộ",
+            price=2650000,
+            image=SimpleUploadedFile("door_hires.png", hi_res_png, content_type="image/png"),
+        )
+        hi_snap = {
+            "code": "hires_tpl",
+            "layout_style": "modern_navy",
+            "layout_config": {
+                "paper_orientation": "landscape",
+                "blocks": [
+                    {"id": "h1", "type": "header_logo", "props": {"logoUrl": "{{company_logo}}"}},
+                    {
+                        "id": "p1",
+                        "type": "product_table",
+                        "props": {
+                            "columns": [
+                                "stt",
+                                {"id": "name", "title": "Hình ảnh", "allowImageUpload": True},
+                                "dimensions",
+                                "note",
+                                "unit",
+                                "qty",
+                                "price",
+                                "total",
+                            ],
+                            "enableProductImage": True,
+                            "enableProductName": False,
+                            "enableNoteImage": True,
+                        },
+                    },
+                ],
+            },
+        }
+        q_hd = Quotation.objects.create(
+            company=self.company,
+            quotation_number="FT-BG-HD",
+            customer=self.customer,
+            created_by=self.user_acc,
+            subtotal=7950000,
+            total_amount=7950000,
+            custom_data={"template_snapshot": hi_snap},
+        )
+        for _ in range(5):
+            QuotationItem.objects.create(
+                quotation=q_hd,
+                product=hi_prod,
+                item_type="product",
+                product_name="Cửa Composite Cao Cấp HD",
+                height=2200,
+                width=900,
+                thickness=140,
+                quantity=1,
+                unit_price=2650000,
+                line_total=2650000,
+                custom_data={"unit": "bộ"},
+            )
+
+        self.client.force_authenticate(user=self.user_acc)
+        resp = self.client.get(f"/api/sales/quotations/{q_hd.id}/export-excel/")
+        self.assertEqual(resp.status_code, 200)
+
+        wb = openpyxl.load_workbook(io.BytesIO(resp.content))
+        ws = wb.active
+        # Logo + 1 ảnh sản phẩm cho cả nhóm 5 dòng
+        self.assertEqual(len(ws._images), 2)
+        prod_xl_img = ws._images[1]
+        # Kích thước hiển thị theo chiều cao khối 5 dòng phải lớn hơn hẳn mức 66px cũ
+        self.assertGreater(prod_xl_img.height, 140)
+
+        # Kiểm tra file PNG gốc bên trong .xlsx giữ nguyên độ phân giải HD (600x800), không bị nén xuống thumbnail
+        with zipfile.ZipFile(io.BytesIO(resp.content), "r") as zf:
+            media_files = [n for n in zf.namelist() if n.startswith("xl/media/")]
+            self.assertEqual(len(media_files), 2)
+            sizes = []
+            for mf in media_files:
+                with PILImage.open(io.BytesIO(zf.read(mf))) as im:
+                    sizes.append(im.size)
+            self.assertIn((600, 800), sizes)
+

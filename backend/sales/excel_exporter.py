@@ -476,8 +476,30 @@ class _ImageCache:
         self._raw_cache[src_str] = data
         return data
 
-    def make_xl_image(self, source, max_w: int, max_h: int):
-        """Trả về (XLImage, width_px, height_px) đã resize giữ nguyên tỷ lệ, hoặc (None, 0, 0)."""
+    def get_natural_size(self, source) -> tuple[int, int]:
+        """Lấy kích thước pixel gốc (width, height) của ảnh mà không resize."""
+        raw = self._read_raw_bytes(source)
+        if not raw:
+            return 0, 0
+        try:
+            with PILImage.open(io.BytesIO(raw)) as pil_img:
+                return int(pil_img.size[0]), int(pil_img.size[1])
+        except Exception:
+            return 0, 0
+
+    def make_xl_image(
+        self,
+        source,
+        max_w: int,
+        max_h: int,
+        allow_upscale: bool = True,
+        hd_max_dim: int = 1200,
+    ):
+        """
+        Trả về (XLImage, disp_w_px, disp_h_px).
+        Giữ độ phân giải gốc (tối đa hd_max_dim px) bên trong file Excel để phóng to/in luôn sắc nét,
+        còn kích thước hiển thị (xl_img.width, xl_img.height) vừa khít khung ô (max_w, max_h).
+        """
         raw = self._read_raw_bytes(source)
         if not raw:
             return None, 0, 0
@@ -488,11 +510,18 @@ class _ImageCache:
             orig_w, orig_h = pil_img.size
             if orig_w <= 0 or orig_h <= 0:
                 return None, 0, 0
-            ratio = min(max_w / orig_w, max_h / orig_h, 1.0)
-            new_w = max(1, int(round(orig_w * ratio)))
-            new_h = max(1, int(round(orig_h * ratio)))
-            if ratio < 1.0:
-                pil_img = pil_img.resize((new_w, new_h), PILImage.Resampling.LANCZOS)
+
+            max_scale = 2.0 if allow_upscale else 1.0
+            disp_ratio = min(max_w / orig_w, max_h / orig_h, max_scale)
+            disp_w = max(1, int(round(orig_w * disp_ratio)))
+            disp_h = max(1, int(round(orig_h * disp_ratio)))
+
+            # Chỉ thu nhỏ dữ liệu ảnh gốc nếu vượt quá hd_max_dim (tránh làm mờ ảnh khi zoom)
+            store_ratio = min(hd_max_dim / orig_w, hd_max_dim / orig_h, 1.0)
+            if store_ratio < 1.0:
+                store_w = max(1, int(round(orig_w * store_ratio)))
+                store_h = max(1, int(round(orig_h * store_ratio)))
+                pil_img = pil_img.resize((store_w, store_h), PILImage.Resampling.LANCZOS)
 
             out_buf = io.BytesIO()
             pil_img.save(out_buf, format="PNG")
@@ -500,9 +529,9 @@ class _ImageCache:
             self._buffers.append(out_buf)
 
             xl_img = XLImage(out_buf)
-            xl_img.width = new_w
-            xl_img.height = new_h
-            return xl_img, new_w, new_h
+            xl_img.width = disp_w
+            xl_img.height = disp_h
+            return xl_img, disp_w, disp_h
         except Exception:
             return None, 0, 0
 
@@ -535,9 +564,9 @@ class _ImageCache:
             return None
 
     def make_composite_signature_image(self, stamp_source=None, sig_source=None):
-        """Ghép con dấu (nền dưới, opacity 0.85) và chữ ký (đè chính giữa lên trên) thành 1 ảnh căn giữa."""
-        stamp_pil = self._load_transparent_pil(stamp_source, 118, 92, opacity=0.85) if stamp_source else None
-        sig_pil = self._load_transparent_pil(sig_source, 140, 72, opacity=1.0) if sig_source else None
+        """Ghép con dấu (nền dưới, opacity 0.85) và chữ ký (đè chính giữa lên trên) ở độ phân giải 2x sắc nét."""
+        stamp_pil = self._load_transparent_pil(stamp_source, 236, 184, opacity=0.85) if stamp_source else None
+        sig_pil = self._load_transparent_pil(sig_source, 280, 144, opacity=1.0) if sig_source else None
 
         if not stamp_pil and not sig_pil:
             return None, 0, 0
@@ -560,10 +589,12 @@ class _ImageCache:
         out_buf.seek(0)
         self._buffers.append(out_buf)
 
+        disp_w = max(1, final_pil.width // 2)
+        disp_h = max(1, final_pil.height // 2)
         xl_img = XLImage(out_buf)
-        xl_img.width = final_pil.width
-        xl_img.height = final_pil.height
-        return xl_img, final_pil.width, final_pil.height
+        xl_img.width = disp_w
+        xl_img.height = disp_h
+        return xl_img, disp_w, disp_h
 
 
 def _build_context_dict(obj, doc_type: str) -> dict:
@@ -1034,6 +1065,52 @@ def _add_centered_image_in_span(
 
     pad_y = max(2, int(round((row_height_pt * 1.333 - float(xl_img.height)) / 2.0))) if row_height_pt > 0 else 4
     _add_padded_image(ws, xl_img, anchor_col, row_idx, pad_x=pad_x, pad_y=pad_y)
+
+
+def _add_centered_image_in_box(
+    ws,
+    xl_img,
+    col_widths: list,
+    start_col: int,
+    end_col: int,
+    start_row: int,
+    end_row: int,
+    bottom_reserve_pt: float = 0.0,
+):
+    """Căn giữa ảnh cả chiều ngang lẫn chiều dọc bên trong vùng ô gộp (start_col..end_col, start_row..end_row)."""
+    col_px_list = [max(24.0, float(col_widths[c - 1]) * 7.5) for c in range(start_col, end_col + 1)]
+    total_w_px = sum(col_px_list)
+    target_left = max(4.0, (total_w_px - float(xl_img.width)) / 2.0)
+
+    cum_x = 0.0
+    anchor_col = start_col
+    pad_x = 4
+    for offset_idx, col_px in enumerate(col_px_list):
+        if cum_x + col_px > target_left or offset_idx == len(col_px_list) - 1:
+            anchor_col = start_col + offset_idx
+            pad_x = max(0, int(round(target_left - cum_x)))
+            break
+        cum_x += col_px
+
+    row_px_list = [
+        max(16.0, float(ws.row_dimensions[r].height or 22.0) * 1.333)
+        for r in range(start_row, end_row + 1)
+    ]
+    total_h_px = sum(row_px_list)
+    usable_h_px = max(float(xl_img.height) + 4.0, total_h_px - bottom_reserve_pt * 1.333)
+    target_top = max(3.0, (usable_h_px - float(xl_img.height)) / 2.0)
+
+    cum_y = 0.0
+    anchor_row = start_row
+    pad_y = 3
+    for offset_idx, r_px in enumerate(row_px_list):
+        if cum_y + r_px > target_top or offset_idx == len(row_px_list) - 1:
+            anchor_row = start_row + offset_idx
+            pad_y = max(0, int(round(target_top - cum_y)))
+            break
+        cum_y += r_px
+
+    _add_padded_image(ws, xl_img, anchor_col, anchor_row, pad_x=pad_x, pad_y=pad_y)
 
 
 def _set_row_min_height(ws, row_idx: int, min_pt: float):
@@ -1546,6 +1623,8 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
             span_info = _compute_row_spans(table_data)
             table_data_start_row = cur_row
             name_group_heights = []  # Lưu chiều cao tối thiểu cho các khối merge name (có ảnh sản phẩm)
+            pending_name_images = []  # (g_start, g_end, cs, ce, col_chars, img_src, txt_pt)
+            pending_cell_images = []  # (xl_img, cs, ce, r_idx, txt_h_pt)
 
             # Xác định các group column ID để hỗ trợ merge_columns
             dim_field_ids = [lc["id"] for lc in leaf_cols if lc["kind"] == "dim_child"]
@@ -1638,34 +1717,30 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                                 parts.append(item["spec"])
                             name_txt = "\n".join(parts)
 
-                            xl_prod_img = None
-                            img_h = 0
+                            img_src = None
                             if enable_product_img:
-                                xl_prod_img, _, img_h = img_cache.make_xl_image(
-                                    item["product_image"],
-                                    min(150, int(col_chars * 6.5)),
-                                    66,
-                                )
-                                if not xl_prod_img and item["fallback_image"]:
-                                    xl_prod_img, _, img_h = img_cache.make_xl_image(
-                                        item["fallback_image"],
-                                        min(150, int(col_chars * 6.5)),
-                                        66,
-                                    )
+                                if img_cache.get_natural_size(item["product_image"])[0] > 0:
+                                    img_src = item["product_image"]
+                                elif img_cache.get_natural_size(item["fallback_image"])[0] > 0:
+                                    img_src = item["fallback_image"]
 
                             nc = ws.cell(row=r_idx, column=cs, value=name_txt)
                             nc.font = Font(name=font_name, size=10, bold=bool(enable_product_name), color="1E293B")
                             nc.alignment = Alignment(
                                 horizontal="left",
-                                vertical="bottom" if xl_prod_img else "center",
+                                vertical="bottom" if img_src else "center",
                                 wrap_text=True,
                                 indent=1,
                             )
                             _apply_range_style(ws, r_idx, cs, r_end, ce, border=cell_border)
                             txt_pt = 15.5 * _estimate_line_count(name_txt, col_chars) if name_txt else 0
-                            if xl_prod_img:
-                                _add_padded_image(ws, xl_prod_img, cs, r_idx, pad_x=6, pad_y=4)
-                                min_group_pt = img_h * 0.75 + txt_pt + 14
+                            if img_src:
+                                nat_w, nat_h = img_cache.get_natural_size(img_src)
+                                box_w_px = max(80, int(col_chars * 7.5 - 14))
+                                est_h_px = int(round(box_w_px * (nat_h / max(1, nat_w))))
+                                target_img_pt = min(195.0, max(105.0, est_h_px * 0.75)) if not name_txt else min(155.0, max(85.0, est_h_px * 0.75))
+                                min_group_pt = target_img_pt + txt_pt + 14
+                                pending_name_images.append((r_idx, r_end, cs, ce, col_chars, img_src, txt_pt))
                             else:
                                 min_group_pt = max(24.0, txt_pt + 8)
                             name_group_heights.append((r_idx, r_end, min_group_pt))
@@ -1703,31 +1778,33 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                         c_obj.value = v
                         c_obj.font = Font(name=font_name, size=10, color="334155")
                         child_img_src = cd.get(f"img_{col_id}") if lc.get("allowImageUpload") else None
-                        xl_d_img, _, d_h = img_cache.make_xl_image(child_img_src, 64, 48)
+                        xl_d_img, _, d_h = img_cache.make_xl_image(child_img_src, max(56, int(col_chars * 6.0)), 60)
                         c_obj.alignment = Alignment(
                             horizontal="center",
                             vertical="bottom" if xl_d_img else "center",
                             wrap_text=True,
                         )
                         if xl_d_img:
-                            _add_padded_image(ws, xl_d_img, cs, r_idx, pad_x=5, pad_y=4)
-                            row_min_h = max(row_min_h, d_h * 0.75 + 20)
+                            txt_h_d = 18.0 if str(v or "").strip() else 0.0
+                            pending_cell_images.append((xl_d_img, cs, ce, r_idx, txt_h_d))
+                            row_min_h = max(row_min_h, d_h * 0.75 + txt_h_d + 8)
 
                     elif col_id == "note":
                         c_obj.value = item["note"] or ""
                         c_obj.font = Font(name=font_name, size=9.5, color="475569")
                         n_img_src = cd.get("note_image") if enable_note_img else None
-                        xl_n_img, _, n_h = img_cache.make_xl_image(n_img_src, 68, 48)
+                        xl_n_img, _, n_h = img_cache.make_xl_image(n_img_src, min(110, max(72, int(col_chars * 6.0))), 64)
                         c_obj.alignment = Alignment(
                             horizontal="center",
                             vertical="bottom" if xl_n_img else "center",
                             wrap_text=True,
                         )
-                        txt_h = 15 * _estimate_line_count(c_obj.value, col_chars) + 6
+                        has_note_txt = bool(str(c_obj.value or "").strip())
+                        txt_h = (15 * _estimate_line_count(c_obj.value, col_chars) + 6) if has_note_txt else 0.0
                         if xl_n_img:
-                            _add_padded_image(ws, xl_n_img, cs, r_idx, pad_x=6, pad_y=4)
-                            row_min_h = max(row_min_h, n_h * 0.75 + txt_h + 6)
-                        else:
+                            pending_cell_images.append((xl_n_img, cs, ce, r_idx, txt_h))
+                            row_min_h = max(row_min_h, n_h * 0.75 + txt_h + 10)
+                        elif txt_h:
                             row_min_h = max(row_min_h, txt_h)
 
                     elif col_id == "unit":
@@ -1778,17 +1855,18 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                         c_obj.value = cd.get(col_id) or ""
                         c_obj.font = Font(name=font_name, size=10, color="334155")
                         c_img_src = cd.get(f"img_{col_id}") if lc.get("allowImageUpload") else None
-                        xl_c_img, _, c_h = img_cache.make_xl_image(c_img_src, 68, 48)
+                        xl_c_img, _, c_h = img_cache.make_xl_image(c_img_src, min(110, max(72, int(col_chars * 6.0))), 64)
                         c_obj.alignment = Alignment(
                             horizontal="center",
                             vertical="bottom" if xl_c_img else "center",
                             wrap_text=True,
                         )
-                        txt_h = 15 * _estimate_line_count(c_obj.value, col_chars) + 6
+                        has_c_txt = bool(str(c_obj.value or "").strip())
+                        txt_h = (15 * _estimate_line_count(c_obj.value, col_chars) + 6) if has_c_txt else 0.0
                         if xl_c_img:
-                            _add_padded_image(ws, xl_c_img, cs, r_idx, pad_x=6, pad_y=4)
-                            row_min_h = max(row_min_h, c_h * 0.75 + txt_h + 6)
-                        else:
+                            pending_cell_images.append((xl_c_img, cs, ce, r_idx, txt_h))
+                            row_min_h = max(row_min_h, c_h * 0.75 + txt_h + 10)
+                        elif txt_h:
                             row_min_h = max(row_min_h, txt_h)
 
                 _set_row_min_height(ws, r_idx, row_min_h)
@@ -1801,6 +1879,37 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                     extra_per_row = (min_group_pt - cur_total_h) / max(1, (g_end - g_start + 1))
                     for r_i in range(g_start, g_end + 1):
                         _set_row_min_height(ws, r_i, (ws.row_dimensions[r_i].height or 22.0) + extra_per_row)
+
+            # Neo ảnh sản phẩm sau khi biết chiều cao tổng chính xác của khối merge (vừa khít ô & sắc nét)
+            for g_start, g_end, cs, ce, col_chars, img_src, txt_pt in pending_name_images:
+                actual_total_pt = sum((ws.row_dimensions[r_i].height or 22.0) for r_i in range(g_start, g_end + 1))
+                avail_w_px = max(60, int(col_chars * 7.5 - 14))
+                avail_h_px = max(48, int((actual_total_pt - txt_pt) * 1.333 - 14))
+                xl_prod_img, _, _ = img_cache.make_xl_image(img_src, avail_w_px, avail_h_px)
+                if xl_prod_img:
+                    _add_centered_image_in_box(
+                        ws,
+                        xl_prod_img,
+                        col_widths,
+                        cs,
+                        ce,
+                        g_start,
+                        g_end,
+                        bottom_reserve_pt=txt_pt,
+                    )
+
+            # Neo ảnh đơn dòng (Ghi chú / Phụ kiện / Cột tùy chỉnh) căn giữa trong ô
+            for xl_cell_img, cs, ce, r_single, txt_h_pt in pending_cell_images:
+                _add_centered_image_in_box(
+                    ws,
+                    xl_cell_img,
+                    col_widths,
+                    cs,
+                    ce,
+                    r_single,
+                    r_single,
+                    bottom_reserve_pt=txt_h_pt,
+                )
 
             # Đóng khung ngoài nét đơn mảnh màu đen đồng nhất toàn bảng
             if not hide_all_borders and not is_no_border and cur_row > table_start_row:
