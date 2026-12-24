@@ -378180,6 +378180,66 @@
   }
 },
 {
+  "model": "notifications.notification",
+  "pk": 2662,
+  "fields": {
+    "company": 15,
+    "recipient": 2,
+    "sender": null,
+    "type": "system_update",
+    "title": "KHẨN CẤP: Token Facebook 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đã ngừng hoạt động",
+    "message": "Toàn bộ Token của Trang 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đều không hợp lệ (Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.). Vui lòng vào Cấu hình Facebook để kết nối lại ngay.",
+    "link": "/settings/facebook",
+    "is_read": false,
+    "created_at": "2026-12-24T10:00:00.994Z"
+  }
+},
+{
+  "model": "notifications.notification",
+  "pk": 2663,
+  "fields": {
+    "company": 15,
+    "recipient": 10,
+    "sender": null,
+    "type": "system_update",
+    "title": "KHẨN CẤP: Token Facebook 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đã ngừng hoạt động",
+    "message": "Toàn bộ Token của Trang 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đều không hợp lệ (Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.). Vui lòng vào Cấu hình Facebook để kết nối lại ngay.",
+    "link": "/settings/facebook",
+    "is_read": false,
+    "created_at": "2026-12-24T10:00:01.114Z"
+  }
+},
+{
+  "model": "notifications.notification",
+  "pk": 2664,
+  "fields": {
+    "company": 15,
+    "recipient": 2,
+    "sender": null,
+    "type": "system_update",
+    "title": "KHẨN CẤP: Token Facebook 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đã ngừng hoạt động",
+    "message": "Toàn bộ Token của Trang 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đều không hợp lệ (Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.). Vui lòng vào Cấu hình Facebook để kết nối lại ngay.",
+    "link": "/settings/facebook",
+    "is_read": false,
+    "created_at": "2026-12-24T12:30:00.839Z"
+  }
+},
+{
+  "model": "notifications.notification",
+  "pk": 2665,
+  "fields": {
+    "company": 15,
+    "recipient": 10,
+    "sender": null,
+    "type": "system_update",
+    "title": "KHẨN CẤP: Token Facebook 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đã ngừng hoạt động",
+    "message": "Toàn bộ Token của Trang 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đều không hợp lệ (Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.). Vui lòng vào Cấu hình Facebook để kết nối lại ngay.",
+    "link": "/settings/facebook",
+    "is_read": false,
+    "created_at": "2026-12-24T12:30:00.891Z"
+  }
+},
+{
   "model": "notifications.internalannouncement",
   "pk": 6,
   "fields": {
@@ -415037,6 +415097,58 @@
   }
 },
 {
+  "model": "zalo_integration.zalotokenrefreshlog",
+  "pk": 928,
+  "fields": {
+    "oa_config": 1,
+    "status": "failed",
+    "trigger": "auto",
+    "error_message": "Zalo error=-14014: Invalid refresh token.",
+    "old_expires_at": "2026-10-14T07:34:06.715Z",
+    "new_expires_at": null,
+    "created_at": "2026-12-24T10:00:00.360Z"
+  }
+},
+{
+  "model": "zalo_integration.zalotokenrefreshlog",
+  "pk": 929,
+  "fields": {
+    "oa_config": 1,
+    "status": "failed",
+    "trigger": "auto",
+    "error_message": "Zalo error=-14014: Invalid refresh token.",
+    "old_expires_at": "2026-10-14T07:34:06.715Z",
+    "new_expires_at": null,
+    "created_at": "2026-12-24T11:00:00.172Z"
+  }
+},
+{
+  "model": "zalo_integration.zalotokenrefreshlog",
+  "pk": 930,
+  "fields": {
+    "oa_config": 1,
+    "status": "failed",
+    "trigger": "auto",
+    "error_message": "Zalo error=-14014: Invalid refresh token.",
+    "old_expires_at": "2026-10-14T07:34:06.715Z",
+    "new_expires_at": null,
+    "created_at": "2026-12-24T12:00:00.203Z"
+  }
+},
+{
+  "model": "zalo_integration.zalotokenrefreshlog",
+  "pk": 931,
+  "fields": {
+    "oa_config": 1,
+    "status": "failed",
+    "trigger": "auto",
+    "error_message": "Zalo error=-14014: Invalid refresh token.",
+    "old_expires_at": "2026-10-14T07:34:06.715Z",
+    "new_expires_at": null,
+    "created_at": "2026-12-24T13:00:00.173Z"
+  }
+},
+{
   "model": "zalo_integration.sociallead",
   "pk": 4,
   "fields": {
@@ -415725,7 +415837,7 @@
     "token_account_name": "",
     "token_status": "invalid",
     "token_last_error": "Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.",
-    "token_last_checked_at": "2026-12-24T09:30:00.030Z",
+    "token_last_checked_at": "2026-12-24T13:00:00.047Z",
     "backup_tokens": [],
     "webhook_verify_token": "",
     "page_avatar": "https://scontent-kul3-1.xx.fbcdn.net/v/t39.30808-1/752484777_1655031116623287_7832735897997958050_n.jpg?stp=cp0_dst-jpg_s50x50_tt6&_nc_cat=106&ccb=1-7&_nc_sid=f907e8&_nc_eui2=AeHqTUYqCP-QRpIJp44t8y_h_xILdSFTSY__Egt1IVNJj4YKtB21k2ku_qQ_Hf6MWi1pl2eWyEDM-Udiy3-uS1-K&_nc_ohc=reIoBZTiG3QQ7kNvwH976vq&_nc_oc=Ado3BFHrao4gOQj2zaGiRmesGTZvHEQ8MC67Kn1RCStS3xjx7AoeO--rnK6IBMx28k4&_nc_zt=24&_nc_ht=scontent-kul3-1.xx&edm=AGaHXAAEAAAA&_nc_gid=g904h2va7LuPLnRuKzblFA&_nc_tpa=Q5bMBQKxEJLSpya-y3hlJ1l4kXlIHsnDytLW5dxC_JBjZKRVJQM1c5a1f8U6bEziHY0fiTKK3G8BiX0XYA&oh=00_AQONeXJ1sgtp2QZgy9IEAZu_6dTmRaR2it3O5gP3to7riw&oe=6AD3751A",
@@ -415746,7 +415858,7 @@
     "enable_keyword_reply": false,
     "enable_ai_fallback": false,
     "created_at": "2026-08-27T02:04:31.897Z",
-    "updated_at": "2026-12-24T09:30:00.811Z"
+    "updated_at": "2026-12-24T13:00:00.701Z"
   }
 },
 {
