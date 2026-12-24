@@ -1014,8 +1014,8 @@ export default function OrderList() {
     try {
       const res = await api.get('/users/users/')
       const userList = res.data.results || res.data || []
-      const validApprovers = userList.filter(u => u.is_company_admin || u.is_superuser || (u.permissions && u.permissions.includes('finance.approve_credit')))
-      setApprovers(validApprovers.length > 0 ? validApprovers : userList.filter(u => u.is_company_admin || u.is_superuser))
+      const validApprovers = userList.filter(u => u.is_superuser || (u.permissions && u.permissions.includes('finance.approve_credit')))
+      setApprovers(validApprovers.length > 0 ? validApprovers : userList.filter(u => u.is_superuser))
       approverForm.resetFields()
       setApproverModalVisible(true)
     } catch (err) {
@@ -1056,17 +1056,22 @@ export default function OrderList() {
 
   // Permissions
   const canCreate = hasPermission('orders.create')
-  const canEdit = hasPermission('orders.edit') || hasPermission('orders.create')
-  const canDelete = hasPermission('orders.delete') || hasPermission('orders.create')
+  const canEdit = hasPermission('orders.edit')
+  const canDelete = hasPermission('orders.delete')
   const canCancel = hasPermission('orders.cancel')
   const canRequestCredit = hasPermission('finance.request_credit')
   const canApprove = hasPermission('orders.approve')
   const canReleaseFulfillment = hasPermission('orders.release_fulfillment')
   const canExportPdf = hasPermission('orders.export_pdf')
+  const canExportSingleExcel = hasPermission('orders.export_single_excel')
   const canExportExcel = hasPermission('orders.export_excel')
 
   const handleExportOrderExcel = async (order) => {
     if (!order?.id) return
+    if (!canExportSingleExcel) {
+      messageApi.warning('Bạn chưa được cấp quyền "Xuất Excel đơn hàng".')
+      return
+    }
     setExportingExcel(true)
     const msgKey = `export-order-${order.id}`
     messageApi.open({ key: msgKey, type: 'loading', content: `Đang tạo file Excel đơn ${order.order_number || ''}...`, duration: 0 })
@@ -1220,6 +1225,10 @@ export default function OrderList() {
 
   const handlePrintOrPDF = () => {
     if (!selectedOrder) return
+    if (!canExportPdf) {
+      messageApi.warning('Bạn chưa được cấp quyền "Xuất PDF đơn hàng".')
+      return
+    }
     const contentEl = document.querySelector('.printable-quotation-content')
     const dNum = selectedOrder.order_number || 'Don_Hang'
 
@@ -3699,7 +3708,7 @@ export default function OrderList() {
       const myDeptId = user?.department
       
       const validApprovers = userList.filter(u => {
-        if (u.is_company_admin || u.is_superuser) return true
+        if (u.is_superuser) return true
         if (u.permissions && u.permissions.includes('orders.approve')) return true
         
         if (myDeptId && u.managed_department_ids && u.managed_department_ids.includes(myDeptId)) return true
@@ -3707,7 +3716,7 @@ export default function OrderList() {
         
         return false
       })
-      setResubmitApprovers(validApprovers.length > 0 ? validApprovers : userList.filter(u => u.is_company_admin || u.is_superuser))
+      setResubmitApprovers(validApprovers.length > 0 ? validApprovers : userList.filter(u => u.is_superuser))
     } catch {
       messageApi.error('Lỗi tải danh sách người duyệt đơn hàng.')
     }
@@ -3793,7 +3802,7 @@ export default function OrderList() {
         </Tooltip>
       )}
 
-      <Tooltip title="Xem chi tiết & In PDF">
+      <Tooltip title={canExportPdf ? 'Xem chi tiết & In PDF' : 'Xem chi tiết'}>
         <Button
           type="text"
           shape="circle"
@@ -3805,14 +3814,16 @@ export default function OrderList() {
         />
       </Tooltip>
 
-      <Tooltip title="Xuất Excel đơn hàng (.xlsx)">
-        <Button
-          type="text"
-          shape="circle"
-          icon={<FileExcelOutlined style={{ color: '#16a34a' }} />}
-          onClick={() => handleExportOrderExcel(record)}
-        />
-      </Tooltip>
+      {canExportSingleExcel && (
+        <Tooltip title="Xuất Excel đơn hàng (.xlsx)">
+          <Button
+            type="text"
+            shape="circle"
+            icon={<FileExcelOutlined style={{ color: '#16a34a' }} />}
+            onClick={() => handleExportOrderExcel(record)}
+          />
+        </Tooltip>
+      )}
 
       {canEdit && record.status !== 'cancelled' && record.status !== 'completed' && (
         <Tooltip title="Sửa đơn hàng">
@@ -3983,7 +3994,7 @@ export default function OrderList() {
     // Lọc theo quyền tài khoản và cấu hình module của công ty
     return allSteps.filter((st) => {
       if (!isModuleActive(st.module)) return false
-      if (!isCompanyAdmin && !hasPermission(st.permission)) return false
+      if (!hasPermission(st.permission)) return false
       return true
     })
   }
@@ -5446,7 +5457,7 @@ export default function OrderList() {
             </div>
 
             <Space wrap size={8} style={{ width: isMobile ? '100%' : 'auto' }}>
-              {(isModuleActive('zalo') && (isCompanyAdmin || hasPermission('zalo.send_zns'))) && (
+              {(isModuleActive('zalo') && hasPermission('zalo.send_zns')) && (
                 <Button
                   type="primary"
                   size={isMobile ? 'small' : 'middle'}
@@ -5462,15 +5473,17 @@ export default function OrderList() {
                   In Đơn Hàng
                 </Button>
               )}
-              <Button
-                size={isMobile ? 'small' : 'middle'}
-                icon={<FileExcelOutlined />}
-                loading={exportingExcel}
-                onClick={() => handleExportOrderExcel(selectedOrder)}
-                style={{ color: '#15803d', borderColor: '#86efac', background: '#f0fdf4', fontWeight: 600 }}
-              >
-                Xuất Excel
-              </Button>
+              {canExportSingleExcel && (
+                <Button
+                  size={isMobile ? 'small' : 'middle'}
+                  icon={<FileExcelOutlined />}
+                  loading={exportingExcel}
+                  onClick={() => handleExportOrderExcel(selectedOrder)}
+                  style={{ color: '#15803d', borderColor: '#86efac', background: '#f0fdf4', fontWeight: 600 }}
+                >
+                  Xuất Excel
+                </Button>
+              )}
             </Space>
           </div>
         }
@@ -5764,7 +5777,7 @@ export default function OrderList() {
               </div>
             )}
 
-            {(isCompanyAdmin || selectedOrder.created_by === user?.id) && selectedOrder.is_fulfillment_released !== false && isModuleActive('inventory') && selectedOrder.needs_export_request && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(selectedOrder.financial_status) && (
+            {(hasPermission('orders.edit') || selectedOrder.created_by === user?.id) && selectedOrder.is_fulfillment_released !== false && isModuleActive('inventory') && selectedOrder.needs_export_request && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(selectedOrder.financial_status) && (
               <div style={{ padding: isMobile ? 12 : 16, background: '#fef2f2', borderRadius: '12px', border: '1px solid #fca5a5', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
                 <Space size={12}>
                   <AlertOutlined style={{ color: '#ef4444', fontSize: 20 }} />
@@ -5784,7 +5797,7 @@ export default function OrderList() {
               </div>
             )}
 
-            {(isCompanyAdmin || selectedOrder.created_by === user?.id || hasPermission('orders.approve')) && selectedOrder.is_fulfillment_released !== false && isModuleActive('production') && !selectedOrder.has_production_order && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(selectedOrder.financial_status) && ['approved', 'completed'].includes(selectedOrder.status) && (
+            {(selectedOrder.created_by === user?.id || hasPermission('orders.approve')) && selectedOrder.is_fulfillment_released !== false && isModuleActive('production') && !selectedOrder.has_production_order && ['fully_paid', 'deposit_paid', 'credit_approved'].includes(selectedOrder.financial_status) && ['approved', 'completed'].includes(selectedOrder.status) && (
               <div style={{ padding: isMobile ? 12 : 16, background: '#fef2f2', borderRadius: '12px', border: '1px solid #fca5a5', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
                 <Space size={12}>
                   <AlertOutlined style={{ color: '#ef4444', fontSize: 20 }} />

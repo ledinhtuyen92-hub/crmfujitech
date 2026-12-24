@@ -34,10 +34,10 @@ const getSafeUrl = (urlStr) => {
 };
 
 const Announcements = () => {
-    const { hasPermission, isSuperAdmin, isCompanyAdmin, checkMaintenance } = useAuth();
+    const { hasPermission, isSuperAdmin, checkMaintenance } = useAuth();
     const { isMobile } = useResponsive();
-    const canCreate = hasPermission('notifications.create_announcements') || isSuperAdmin || isCompanyAdmin;
-    const canDelete = hasPermission('notifications.delete_announcements') || isSuperAdmin || isCompanyAdmin;
+    const canCreate = hasPermission('notifications.create_announcements') || isSuperAdmin;
+    const canDelete = hasPermission('notifications.delete_announcements') || isSuperAdmin;
 
     const [announcements, setAnnouncements] = useState([]);
     const [loading, setLoading] = useState(false);

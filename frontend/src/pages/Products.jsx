@@ -119,6 +119,7 @@ export default function Products() {
   const canCreate = hasPermission('products.create')
   const canEdit = hasPermission('products.edit')
   const canDelete = hasPermission('products.delete')
+  const canManageCategories = hasPermission('products.manage_categories')
   const canManageAIKnowledge = hasPermission('ai_agent.manage_knowledge')
 
   const fetchProducts = useCallback(async (page = 1) => {
@@ -587,7 +588,7 @@ export default function Products() {
             <div style={{ width: 260, flexShrink: 0, background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0', padding: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <Text strong style={{ fontSize: 14, color: '#334155' }}>Danh mục (Thư mục)</Text>
-                <Button type="text" size="small" icon={<PlusOutlined />} onClick={() => openCategoryModal()} style={{ color: '#2563eb' }} />
+                {canManageCategories && <Button type="text" size="small" icon={<PlusOutlined />} onClick={() => openCategoryModal()} style={{ color: '#2563eb' }} />}
               </div>
               <Menu
                 mode="inline"
@@ -605,7 +606,7 @@ export default function Products() {
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
                           {c.is_inventory_tracked !== false && <span title="Có kiểm soát kho vận" style={{ fontSize: 12, marginLeft: 4, flexShrink: 0 }}><DatabaseOutlined style={{ color: '#16a34a' }} /></span>}
                         </div>
-                        {categoryFilter === c.id.toString() && (
+                        {canManageCategories && categoryFilter === c.id.toString() && (
                           <Space size={0} onClick={(e) => e.stopPropagation()}>
                             <Button type="text" size="small" icon={<EditOutlined style={{ fontSize: 12, color: '#d97706' }} />} onClick={(e) => { e.stopPropagation(); openCategoryModal(c); }} />
                             <Popconfirm title="Xóa thư mục?" onConfirm={(e) => { e.stopPropagation(); handleCategoryDelete(c.id); }} okText="Xóa" cancelText="Hủy">
@@ -666,18 +667,20 @@ export default function Products() {
                     {c.is_inventory_tracked !== false && <span title="Có kiểm soát kho vận" style={{ fontSize: 12 }}><DatabaseOutlined style={{ color: '#16a34a' }} /></span>}
                   </div>
                 ))}
-                <div 
-                  onClick={() => openCategoryModal()}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 6,
-                    padding: '6px 12px', borderRadius: 20, whiteSpace: 'nowrap',
-                    background: '#f8fafc',
-                    border: '1px dashed #cbd5e1',
-                    color: '#64748b',
-                  }}
-                >
-                  <PlusOutlined /> Thêm
-                </div>
+                {canManageCategories && (
+                  <div 
+                    onClick={() => openCategoryModal()}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 6,
+                      padding: '6px 12px', borderRadius: 20, whiteSpace: 'nowrap',
+                      background: '#f8fafc',
+                      border: '1px dashed #cbd5e1',
+                      color: '#64748b',
+                    }}
+                  >
+                    <PlusOutlined /> Thêm
+                  </div>
+                )}
               </div>
             )}
             <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
@@ -735,7 +738,7 @@ export default function Products() {
             <div style={{ width: 260, flexShrink: 0, background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0', padding: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <Text strong style={{ fontSize: 14, color: '#334155' }}>Danh mục (Thư mục)</Text>
-                <Button type="text" size="small" icon={<PlusOutlined />} onClick={() => openCategoryModal()} style={{ color: '#2563eb' }} />
+                {canManageCategories && <Button type="text" size="small" icon={<PlusOutlined />} onClick={() => openCategoryModal()} style={{ color: '#2563eb' }} />}
               </div>
               <Menu
                 mode="inline"
@@ -753,7 +756,7 @@ export default function Products() {
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
                           {c.is_inventory_tracked !== false && <span title="Có kiểm soát kho vận" style={{ fontSize: 12, marginLeft: 4, flexShrink: 0 }}><DatabaseOutlined style={{ color: '#16a34a' }} /></span>}
                         </div>
-                        {categoryFilter === c.id.toString() && (
+                        {canManageCategories && categoryFilter === c.id.toString() && (
                           <Space size={0} onClick={(e) => e.stopPropagation()}>
                             <Button type="text" size="small" icon={<EditOutlined style={{ fontSize: 12, color: '#d97706' }} />} onClick={(e) => { e.stopPropagation(); openCategoryModal(c); }} />
                             <Popconfirm title="Xóa thư mục?" onConfirm={(e) => { e.stopPropagation(); handleCategoryDelete(c.id); }} okText="Xóa" cancelText="Hủy">
@@ -814,18 +817,20 @@ export default function Products() {
                     {c.is_inventory_tracked !== false && <span title="Có kiểm soát kho vận" style={{ fontSize: 12 }}><DatabaseOutlined style={{ color: '#16a34a' }} /></span>}
                   </div>
                 ))}
-                <div 
-                  onClick={() => openCategoryModal()}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 6,
-                    padding: '6px 12px', borderRadius: 20, whiteSpace: 'nowrap',
-                    background: '#f8fafc',
-                    border: '1px dashed #cbd5e1',
-                    color: '#64748b',
-                  }}
-                >
-                  <PlusOutlined /> Thêm
-                </div>
+                {canManageCategories && (
+                  <div 
+                    onClick={() => openCategoryModal()}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 6,
+                      padding: '6px 12px', borderRadius: 20, whiteSpace: 'nowrap',
+                      background: '#f8fafc',
+                      border: '1px dashed #cbd5e1',
+                      color: '#64748b',
+                    }}
+                  >
+                    <PlusOutlined /> Thêm
+                  </div>
+                )}
               </div>
             )}
             <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
@@ -912,7 +917,7 @@ export default function Products() {
                 </Dropdown>
               </>
             )}
-            {canCreate && (
+            {(activeTab === 'categories' ? canManageCategories : canCreate) && (
               <Button
                 type="primary"
                 icon={<PlusOutlined />}

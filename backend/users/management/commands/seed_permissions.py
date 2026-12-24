@@ -48,6 +48,7 @@ PERMISSIONS = [
     {"code": "orders.require_approval", "name": "Bắt buộc duyệt đơn", "module": "orders"},
     {"code": "orders.cancel", "name": "Hủy đơn hàng", "module": "orders"},
     {"code": "orders.export_pdf", "name": "Xuất PDF đơn hàng", "module": "orders"},
+    {"code": "orders.export_single_excel", "name": "Xuất Excel đơn hàng", "module": "orders"},
     {"code": "orders.export_excel", "name": "Xuất Bảng kê Excel nhiều đơn hàng (Kế toán)", "module": "orders"},
     {"code": "orders.view_all", "name": "Xem tất cả đơn hàng (không giới hạn bởi người tạo)", "module": "orders"},
 
@@ -97,7 +98,6 @@ PERMISSIONS = [
     {"code": "warranty.delete", "name": "Xoá phiếu bảo hành", "module": "warranty"},
 
     # ── Reports (Báo cáo) ─────────────────────────────────────────
-    {"code": "reports.view", "name": "Xem báo cáo kinh doanh", "module": "reports"},
     {"code": "reports.view_all", "name": "Xem báo cáo toàn công ty (tất cả nhân viên)", "module": "reports"},
 
     # ── Settings (Cài đặt công ty) ────────────────────────────────
@@ -112,7 +112,6 @@ PERMISSIONS = [
 
 
     # ── Finance (Tài chính & Kế toán) ─────────────────────────────
-    {"code": "finance.view", "name": "Xem danh sách giao dịch tài chính", "module": "finance"},
     {"code": "finance.create_receipt", "name": "Tạo giao dịch thu/chi mới", "module": "finance"},
     {"code": "finance.print_receipt", "name": "In phiếu thu", "module": "finance"},
     {"code": "finance.delete", "name": "Xóa phiếu thu / giao dịch", "module": "finance"},
@@ -185,7 +184,9 @@ PERMISSIONS = [
 # {"code": "production.quality_check", "name": "Kiểm tra chất lượng KCS / QC thành phẩm", "module": "production"},
 # {"code": "delivery.confirm", "name": "Xác nhận hoàn thành & thu hồi phiếu giao hàng", "module": "delivery"},
 # {"code": "warranty.extend", "name": "Gia hạn thời gian bảo hành", "module": "warranty"},
+# {"code": "reports.view", "name": "Xem báo cáo kinh doanh", "module": "reports"},
 # {"code": "reports.export", "name": "Xuất báo cáo ra Excel/PDF", "module": "reports"},
+# {"code": "finance.view", "name": "Xem danh sách giao dịch tài chính", "module": "finance"},
 # {"code": "reports.view_revenue", "name": "Xem báo cáo doanh thu & chi phí chi tiết", "module": "reports"},
 # {"code": "reports.view_inventory", "name": "Xem báo cáo xuất nhập tồn kho chi tiết", "module": "reports"},
 # {"code": "reports.view_debt", "name": "Xem báo cáo công nợ phải thu / phải trả", "module": "reports"},
@@ -257,6 +258,7 @@ class Command(BaseCommand):
         if deleted_count > 0:
             self.stdout.write(self.style.WARNING(f"🧹 Đã dọn dẹp {deleted_count} quyền cũ không còn sử dụng."))
 
+        created_codes = []
         for perm_data in PERMISSIONS:
             obj, created = Permission.objects.update_or_create(
                 code=perm_data["code"],
@@ -264,6 +266,7 @@ class Command(BaseCommand):
             )
             if created:
                 created_count += 1
+                created_codes.append(perm_data["code"])
             else:
                 updated_count += 1
 
@@ -276,12 +279,23 @@ class Command(BaseCommand):
         except Exception:
             pass
 
-        # Tự động cấp toàn bộ quyền cho vai trò Giám đốc
-        all_perms = Permission.objects.all()
+        # Tự động cấp quyền cho vai trò Giám đốc (không ghi đè cấu hình thủ công và không tự tick các quyền ràng buộc duyệt/ký)
+        restrictive_codes = {
+            "sales.require_approval",
+            "orders.require_approval",
+            "sales.require_customer_signature",
+        }
+        auto_perms = Permission.objects.exclude(code__in=restrictive_codes)
         admin_roles = Role.objects.filter(name__icontains="Giám đốc")
         for role in admin_roles:
-            role.permissions.set(all_perms)
-            self.stdout.write(self.style.SUCCESS(f"👑 Đã cập nhật đủ {all_perms.count()} quyền cho vai trò: {role.name}"))
+            if not role.permissions.exists():
+                role.permissions.set(auto_perms)
+                self.stdout.write(self.style.SUCCESS(f"👑 Đã cập nhật đủ {auto_perms.count()} quyền cho vai trò: {role.name}"))
+            elif created_codes:
+                new_auto = Permission.objects.filter(code__in=[c for c in created_codes if c not in restrictive_codes])
+                if new_auto.exists():
+                    role.permissions.add(*new_auto)
+                    self.stdout.write(self.style.SUCCESS(f"👑 Đã bổ sung {new_auto.count()} quyền mới cho vai trò: {role.name}"))
 
         self.stdout.write(
             self.style.SUCCESS(

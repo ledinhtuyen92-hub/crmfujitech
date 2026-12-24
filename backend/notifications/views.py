@@ -115,7 +115,7 @@ def unread_count(request):
     from approvals.models import ApprovalStep
     
     # 1. Kho vận: đếm số lệnh xuất chờ duyệt
-    if request.user.is_superuser or request.user.is_company_admin or (request.user.role and request.user.role.permissions.filter(code="inventory.approve_export").exists()):
+    if request.user.is_superuser or (request.user.role and request.user.role.permissions.filter(code="inventory.approve_export").exists()):
         pending_inventory_count = InventoryTransaction.objects.filter(
             company=request.user.company,
             type=InventoryTransaction.TYPE_EXPORT,
@@ -129,7 +129,7 @@ def unread_count(request):
 
     qs = ApprovalRequest.objects.filter(company=request.user.company, status=ApprovalRequest.STATUS_PENDING)
     
-    if not (request.user.is_superuser or request.user.is_company_admin):
+    if not request.user.is_superuser:
         # Chỉ hiển thị yêu cầu được chỉ định đích danh cho user
         # Hoặc qua role khi step chưa có người cụ thể nào được chọn
         q_filter = Q(steps__approver_user=request.user)
@@ -167,14 +167,14 @@ def unread_count(request):
     pending_orders_count = base_approval_qs.filter(content_type__model='order').count()
 
     # 3. Sản xuất: đếm số lệnh chờ sản xuất
-    if request.user.is_superuser or request.user.is_company_admin or (request.user.role and request.user.role.permissions.filter(code__in=["production.update_step", "production.manage_factory", "production.view"]).exists()):
+    if request.user.is_superuser or (request.user.role and request.user.role.permissions.filter(code__in=["production.update_step", "production.manage_factory", "production.view"]).exists()):
         from production.models import ProductionOrder
         qs_prod = ProductionOrder.objects.filter(
             company=request.user.company,
             status=ProductionOrder.STATUS_PENDING
         )
         
-        is_admin = request.user.is_company_admin or request.user.is_superuser
+        is_admin = request.user.is_superuser
         can_scope_company = is_admin or request.user.has_perm_code("production.scope_company")
         can_scope_my_factory = is_admin or request.user.has_perm_code("production.scope_my_factory")
 
@@ -189,14 +189,14 @@ def unread_count(request):
         pending_production_count = qs_prod.count()
         
     # 4. Giao hàng: đếm số lệnh chờ giao
-    if request.user.is_superuser or request.user.is_company_admin or (request.user.role and request.user.role.permissions.filter(code__in=["delivery.assign", "delivery.edit", "delivery.view"]).exists()):
+    if request.user.is_superuser or (request.user.role and request.user.role.permissions.filter(code__in=["delivery.assign", "delivery.edit", "delivery.view"]).exists()):
         from delivery.models import DeliveryOrder
         qs_del = DeliveryOrder.objects.filter(
             company=request.user.company,
             status=DeliveryOrder.STATUS_PENDING
         )
         
-        if not request.user.is_superuser and not getattr(request.user, 'is_company_admin', False):
+        if not request.user.is_superuser:
             if not request.user.has_perm_code("delivery.scope_company") and not request.user.has_perm_code("delivery.assign"):
                 from django.db.models import Q
                 managed_deps = request.user.managed_departments.all()

@@ -28,18 +28,20 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         "list": ["sales.view", "sales.create", "sales.edit"],
         "retrieve": ["sales.view", "sales.create", "sales.edit"],
         "create": "sales.create",
-        "update": ["sales.create", "sales.edit"],
-        "partial_update": ["sales.create", "sales.edit"],
+        "update": "sales.edit",
+        "partial_update": "sales.edit",
         "destroy": "sales.delete",
         "create_order": ["sales.view", "sales.create", "sales.edit"],
         "export_excel": "sales.export_excel",
+        "quick_approve": "sales.approve",
+        "quick_reject": "sales.approve",
     }
 
     def get_queryset(self):
         qs = super().get_queryset()
         user = self.request.user
         # Phân quyền xem dữ liệu
-        if not user.is_company_admin and not user.is_superuser and not user.has_perm_code("sales.view_all"):
+        if not user.is_superuser and not user.has_perm_code("sales.view_all"):
             managed_deps = user.managed_departments.all()
             if managed_deps.exists():
                 from django.db.models import Q
@@ -91,7 +93,7 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         return Response({'results': serializer.data, 'stats': stats})
 
     def check_object_permission(self, user, instance):
-        if user.is_superuser or user.is_company_admin or user.has_perm_code("sales.view_all"):
+        if user.is_superuser or user.has_perm_code("sales.view_all"):
             return True
         if instance.created_by == user:
             return True
@@ -112,15 +114,24 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
 
         old_status = instance.status
         
-        if old_status == Quotation.STATUS_ACCEPTED and not (self.request.user.is_superuser or self.request.user.is_company_admin):
+        if old_status == Quotation.STATUS_ACCEPTED and not self.request.user.is_superuser:
             from rest_framework.exceptions import ValidationError
             raise ValidationError("Báo giá này đã được khách hàng ký chấp nhận, bạn không thể chỉnh sửa nữa.")
             
         new_status = serializer.validated_data.get('status', old_status)
         
-        if new_status == Quotation.STATUS_ACCEPTED and old_status != Quotation.STATUS_ACCEPTED and not (self.request.user.is_superuser or self.request.user.is_company_admin):
+        if new_status == Quotation.STATUS_ACCEPTED and old_status != Quotation.STATUS_ACCEPTED and not self.request.user.is_superuser:
             from rest_framework.exceptions import ValidationError
             raise ValidationError("Trạng thái 'Đã chấp nhận' tự động cập nhật khi khách ký qua link. Bạn không được tự chọn trạng thái này.")
+
+        if (
+            not self.request.user.is_superuser
+            and self.request.user.has_perm_code("sales.require_approval")
+            and old_status in [Quotation.STATUS_DRAFT, Quotation.STATUS_REJECTED]
+            and new_status == Quotation.STATUS_SENT
+        ):
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError("Vai trò của bạn bắt buộc phải trình duyệt báo giá trước khi gửi khách hàng.")
             
         # Nếu sửa đổi báo giá đang ở trạng thái Chờ duyệt hoặc Đã duyệt -> Tự động đưa về Nháp
         if old_status in [Quotation.STATUS_APPROVED, Quotation.STATUS_PENDING_APPROVAL]:
@@ -158,18 +169,24 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         if not self.check_object_permission(self.request.user, instance):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Bạn chỉ có quyền xóa báo giá do mình tạo hoặc của nhân viên thuộc phòng ban do bạn quản lý.")
-        if instance.status == Quotation.STATUS_ACCEPTED and not (self.request.user.is_superuser or self.request.user.is_company_admin):
+        if instance.status == Quotation.STATUS_ACCEPTED and not self.request.user.is_superuser:
             from rest_framework.exceptions import ValidationError
-            raise ValidationError("Không thể xóa báo giá đã được chấp nhận. Vui lòng liên hệ Admin.")
+            raise ValidationError("Không thể xóa báo giá đã được chấp nhận. Vui lòng liên hệ Quản trị hệ thống.")
         instance.delete()
 
     def perform_create(self, serializer):
         from core.numbering import generate_quotation_number
         company = self.request.user.company
         new_status = serializer.validated_data.get('status')
-        if new_status == Quotation.STATUS_ACCEPTED and not (self.request.user.is_superuser or self.request.user.is_company_admin):
+        if new_status == Quotation.STATUS_ACCEPTED and not self.request.user.is_superuser:
             from rest_framework.exceptions import ValidationError
             raise ValidationError("Trạng thái 'Đã chấp nhận' tự động cập nhật khi khách ký qua link. Bạn không được tự chọn trạng thái này.")
+        if (
+            not self.request.user.is_superuser
+            and self.request.user.has_perm_code("sales.require_approval")
+            and new_status == Quotation.STATUS_SENT
+        ):
+            serializer.validated_data['status'] = Quotation.STATUS_DRAFT
         quotation_number = generate_quotation_number(company)
         serializer.save(
             company=company,
@@ -217,10 +234,7 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
                 return Response({"detail": "Người duyệt không hợp lệ."}, status=status.HTTP_400_BAD_REQUEST)
         
         # Nếu không có quyền "sales.require_customer_signature" (Bắt buộc khách ký xác nhận) thì bỏ qua chữ ký
-        # Superuser và Company Admin luôn có quyền tạo đơn trực tiếp
-        bypass_signature = request.user.is_superuser or request.user.is_company_admin or (
-            request.user.role and not request.user.role.permissions.filter(code="sales.require_customer_signature").exists()
-        )
+        bypass_signature = request.user.is_superuser or not request.user.has_perm_code("sales.require_customer_signature")
 
         if not bypass_signature and quotation.status != Quotation.STATUS_ACCEPTED:
             return Response(
@@ -381,7 +395,7 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="quick-approve")
     def quick_approve(self, request, pk=None):
         quotation = self.get_object()
-        if not (request.user.is_superuser or request.user.is_company_admin or request.user.has_permission("sales.approve")):
+        if not (request.user.is_superuser or request.user.has_perm_code("sales.approve")):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Bạn không có quyền duyệt báo giá.")
         if quotation.status != Quotation.STATUS_PENDING_APPROVAL:
@@ -418,7 +432,7 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="quick-reject")
     def quick_reject(self, request, pk=None):
         quotation = self.get_object()
-        if not (request.user.is_superuser or request.user.is_company_admin or request.user.has_permission("sales.approve")):
+        if not (request.user.is_superuser or request.user.has_perm_code("sales.approve")):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Bạn không có quyền từ chối báo giá.")
         if quotation.status != Quotation.STATUS_PENDING_APPROVAL:

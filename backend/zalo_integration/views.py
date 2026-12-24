@@ -623,6 +623,7 @@ class SocialLeadViewSet(viewsets.ModelViewSet):
         IsActiveUserAndCompany,
         CheckDataMaintenanceMode,
         IsModuleActivePermission,
+        ActionBasedPermission,
     ]
     pagination_class = InboxPagination
     action_permissions = {
@@ -632,12 +633,16 @@ class SocialLeadViewSet(viewsets.ModelViewSet):
         "update": "zalo.view",
         "partial_update": "zalo.view",
         "destroy": "zalo.delete_conversation",
-        "reply": "zalo.view",
-        "convert_to_customer": "zalo.view",
+        "send_message": "zalo.chat",
+        "convert": "zalo.create_customer",
         "messages": ["zalo.view", "crm.view_all", "crm.view_assigned"],
         "notes": ["zalo.view", "crm.view_all", "crm.view_assigned"],
-        "assign": "zalo.view",
+        "assign": "zalo.assign",
         "mark_all_read": "zalo.view",
+        "toggle_star": "zalo.view",
+        "manage_tags": "zalo.view",
+        "scan_phones": "zalo.view",
+        "rescan_phone": "zalo.view",
     }
 
     def get_queryset(self):
@@ -647,11 +652,8 @@ class SocialLeadViewSet(viewsets.ModelViewSet):
         ).select_related("assigned_to", "oa_config")
 
         # ── Cơ chế tầm nhìn giới hạn (giống Pancake) ─────────────────────────
-        # Admin công ty và Superuser luôn thấy tất cả hội thoại
-        # Nhân viên có quyền "zalo.view_all_inbox" thấy tất cả hội thoại
-        # Nhân viên có quyền "zalo.view_unassigned_inbox" thấy: Chưa phân công + Đã phân công cho chính mình
-        # Nhân viên KHÔNG có quyền đó chỉ thấy: Đã phân công cho chính mình
-        is_admin = user.is_superuser or user.is_company_admin
+        # Superuser hệ thống luôn thấy tất cả; các tài khoản công ty tuân thủ theo quyền Role
+        is_admin = user.is_superuser
         if not is_admin:
             has_view_all = (
                 user.role and user.role.permissions.filter(code="zalo.view_all_inbox").exists()
@@ -768,8 +770,7 @@ class SocialLeadViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         has_perm = (
             request.user.is_superuser
-            or request.user.is_company_admin
-            or (request.user.role and request.user.role.permissions.filter(code="zalo.delete_conversation").exists())
+            or request.user.has_perm_code("zalo.delete_conversation")
         )
         if not has_perm:
             return Response(
@@ -860,7 +861,7 @@ class SocialLeadViewSet(viewsets.ModelViewSet):
     def mark_all_read(self, request):
         """Đánh dấu tất cả hội thoại Zalo chưa đọc (trong phạm vi quyền) là đã đọc."""
         user = request.user
-        if not (user.role and user.role.permissions.filter(code="zalo.view").exists()):
+        if not user.is_superuser and not user.has_perm_code("zalo.view"):
             return Response(
                 {"detail": "Bạn không có quyền đánh dấu đã đọc hội thoại Zalo."},
                 status=status.HTTP_403_FORBIDDEN,

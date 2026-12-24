@@ -210,11 +210,10 @@ export default function ZaloInboxPage() {
   const { token } = theme.useToken()
   const { user, isCompanyAdmin, maintenanceMode, hasPermission } = useAuth()
   const { isMobile } = useResponsive()
-  const canDeleteConversation = isCompanyAdmin || user?.is_superuser || hasPermission('zalo.delete_conversation')
-  // Sale có thể xem toàn bộ hội thoại nếu là admin hoặc có quyền zalo.view_all_inbox
-  const canViewAllInbox = isCompanyAdmin || hasPermission('zalo.view_all_inbox')
-  const canChat = isCompanyAdmin || hasPermission('zalo.chat')
-  const canCreateCustomer = isCompanyAdmin || hasPermission('zalo.create_customer')
+  const canDeleteConversation = user?.is_superuser || hasPermission('zalo.delete_conversation')
+  const canViewAllInbox = hasPermission('zalo.view_all_inbox')
+  const canChat = hasPermission('zalo.chat')
+  const canCreateCustomer = hasPermission('zalo.create_customer')
 
   const [leads, setLeads] = useState([])
   const [page, setPage] = useState(1)
@@ -339,7 +338,7 @@ export default function ZaloInboxPage() {
       const data = Array.isArray(res.data) ? res.data : res.data?.results ?? []
       const active = data.filter(e => e.is_active !== false)
       const withZalo = active.filter(e => {
-        if (e.is_superuser || e.is_company_admin) return true
+        if (e.is_superuser) return true
         const perms = e.permissions || []
         return perms.some(p => typeof p === 'string' ? p.startsWith('zalo.') : (p.codename || '').startsWith('zalo.'))
       })
@@ -924,7 +923,7 @@ export default function ZaloInboxPage() {
                         style={{ width: '100%' }}
                         value={selectedLeadDetail.assigned_to || ''}
                         allowClear
-                        disabled={!isCompanyAdmin && !hasPermission('zalo.assign')}
+                        disabled={!hasPermission('zalo.assign')}
                         onChange={val => handleAssign(val || null)}
                         options={[{ value: '', label: '-- Chưa phân công --' }, ...employees.map(e => ({ value: e.id, label: e.full_name || e.username }))]}
                       />

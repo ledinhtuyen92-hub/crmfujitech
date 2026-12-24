@@ -155,8 +155,8 @@ const employeeStatsColumns = [
 function Dashboard() {
   const { token } = theme.useToken()
   const { isMobile } = useResponsive()
-  const { isSuperAdmin, hasPermission, isCompanyAdmin } = useAuth()
-  const canViewRevenue = isCompanyAdmin || hasPermission('dashboard.view_revenue') || hasPermission('reports.view_all')
+  const { isSuperAdmin, hasPermission } = useAuth()
+  const canViewRevenue = hasPermission('dashboard.view_revenue') || hasPermission('reports.view_all')
   const canViewDebt = canViewRevenue || hasPermission('orders.view_all')
   const [messageApi, contextHolder] = message.useMessage()
 
@@ -169,9 +169,9 @@ function Dashboard() {
   const [debtStats, setDebtStats] = useState({ total_debt: 0, chart_data: [] })
   const [employeeStats, setEmployeeStats] = useState([])
 
-  const canScopeMyDept = isCompanyAdmin || hasPermission('dashboard.scope_my_department')
-  const canScopeAnyDept = isCompanyAdmin || hasPermission('dashboard.scope_any_department')
-  const canScopeCompany = isCompanyAdmin || hasPermission('dashboard.scope_company')
+  const canScopeMyDept = hasPermission('dashboard.scope_my_department')
+  const canScopeAnyDept = hasPermission('dashboard.scope_any_department')
+  const canScopeCompany = hasPermission('dashboard.scope_company')
 
   const defaultScope = canScopeCompany ? 'company' : (canScopeAnyDept || canScopeMyDept ? 'my_department' : 'personal')
   const [scopeFilter, setScopeFilter] = useState(defaultScope)

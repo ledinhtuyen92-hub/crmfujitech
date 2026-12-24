@@ -665,7 +665,17 @@ class CompanyAiSettingsViewSet(viewsets.ModelViewSet):
 
 class AiModelPricingViewSet(viewsets.ModelViewSet):
     serializer_class = AiModelPricingSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, ActionBasedPermission]
+    action_permissions = {
+        'list': 'ai_agent.sync_pricing',
+        'retrieve': 'ai_agent.sync_pricing',
+        'create': 'ai_agent.sync_pricing',
+        'update': 'ai_agent.sync_pricing',
+        'partial_update': 'ai_agent.sync_pricing',
+        'destroy': 'ai_agent.sync_pricing',
+        'sync': 'ai_agent.sync_pricing',
+        'reset': 'ai_agent.sync_pricing',
+    }
     pagination_class = None
     
     def get_queryset(self):

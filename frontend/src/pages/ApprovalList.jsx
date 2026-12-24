@@ -17,8 +17,8 @@ const statusConfig = {
 }
 
 export default function ApprovalList() {
-  const { user, hasPermission, isCompanyAdmin } = useAuth()
-  const canDelete = isCompanyAdmin || user?.is_superuser || hasPermission('approvals.delete')
+  const { user, hasPermission } = useAuth()
+  const canDelete = user?.is_superuser || hasPermission('approvals.delete')
   const canReleaseFulfillment = hasPermission('orders.release_fulfillment')
 
   const [activeTab, setActiveTab] = useState('to_approve')
@@ -224,7 +224,7 @@ export default function ApprovalList() {
             if (hasPermission('sales.approve') && record.title?.toLowerCase().includes('báo giá')) canAct = true
             if (hasPermission('approvals.approve') && !record.title?.toLowerCase().includes('đơn hàng') && !record.title?.toLowerCase().includes('báo giá')) canAct = true
           }
-          if (user.is_superuser || user.is_company_admin) canAct = true
+          if (user.is_superuser) canAct = true
         }
 
         return (
@@ -276,7 +276,7 @@ export default function ApprovalList() {
             if (hasPermission('sales.approve') && record.title?.toLowerCase().includes('báo giá')) canAct = true
             if (hasPermission('approvals.approve') && !record.title?.toLowerCase().includes('đơn hàng') && !record.title?.toLowerCase().includes('báo giá')) canAct = true
           }
-          if (user.is_superuser || user.is_company_admin) canAct = true
+          if (user.is_superuser) canAct = true
         }
 
         return (

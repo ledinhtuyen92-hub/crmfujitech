@@ -1583,7 +1583,7 @@ export default function Inventory() {
       render: (_, r) => {
         if (r.items && r.items.length > 1) return null;
         const actualItem = r.items ? r.items[0] : r;
-        if (actualItem.quantity === 0 && (isCompanyAdmin || hasPermission('inventory.manage_warehouse'))) {
+        if (actualItem.quantity === 0 && hasPermission('inventory.manage_warehouse')) {
           return (
             <Popconfirm
               title="Xóa khỏi kho?"
@@ -1647,7 +1647,7 @@ export default function Inventory() {
       align: 'right',
       render: (_, record) => (
         <Space>
-          {(isCompanyAdmin || hasPermission('inventory.approve_export')) && (
+          {hasPermission('inventory.approve_export') && (
             <Button
               type="primary"
               size="small"
@@ -1658,7 +1658,7 @@ export default function Inventory() {
               Duyệt xuất
             </Button>
           )}
-          {(isCompanyAdmin || hasPermission('inventory.approve_export')) && (
+          {hasPermission('inventory.approve_export') && (
             <Popconfirm
               title="Từ chối lệnh xuất?"
               onConfirm={() => handleRejectExport(record.id)}
@@ -1675,7 +1675,7 @@ export default function Inventory() {
   ]
 
   const renderTxnActions = (r) => {
-    const canApprove = isCompanyAdmin || hasPermission('inventory.approve_export')
+    const canApprove = hasPermission('inventory.approve_export')
     // Chỉ nhân sự được phân quyền vai trò 'inventory.approve_export' mới có quyền hủy phiếu xuất
     // (Kể cả SuperAdmin hoặc Quản trị viên công ty nếu không có quyền này trong vai trò cũng không được dùng)
     const canCancelExport = (user?.permissions || []).includes('inventory.approve_export')
@@ -1796,7 +1796,7 @@ export default function Inventory() {
         // Phiếu xuất hoàn thành: kiểm tra lệnh SX
         const completedTag = <Tag color="success">{val || 'Hoàn thành'}</Tag>
         if (r.type === 'export' && r.status === 'completed' && r.reference_order && r.has_production_order === false) {
-          const canRecreateMO = isCompanyAdmin || hasPermission('production.create')
+          const canRecreateMO = hasPermission('production.create')
           return (
             <Space size={4} wrap>
               {completedTag}
@@ -2171,7 +2171,7 @@ export default function Inventory() {
                         </Col>
                       </Row>
                     </Col>
-                     {(isCompanyAdmin || hasPermission('inventory.delete_history')) && transactions.length > 0 && (
+                     {hasPermission('inventory.delete_history') && transactions.length > 0 && (
                       <Col xs={24} lg={6} style={{ textAlign: isMobile ? 'left' : 'right', marginTop: isMobile ? 8 : 0 }}>
                         <Button
                           danger
@@ -2221,7 +2221,7 @@ export default function Inventory() {
                         else {
                           const completedTag = <Tag color="success">{r.status_display || 'Hoàn thành'}</Tag>
                           if (r.type === 'export' && r.status === 'completed' && r.reference_order && r.has_production_order === false) {
-                            const canRecreateMO = isCompanyAdmin || hasPermission('production.create')
+                            const canRecreateMO = hasPermission('production.create')
                             statusTag = (
                               <Space size={4} wrap>
                                 {completedTag}
@@ -2540,7 +2540,7 @@ export default function Inventory() {
                                   key: 'action',
                                   align: 'right',
                                   render: (_, record) => {
-                                    if (record.quantity === 0 && (isCompanyAdmin || hasPermission('inventory.manage_warehouse'))) {
+                                    if (record.quantity === 0 && hasPermission('inventory.manage_warehouse')) {
                                       return (
                                         <Popconfirm
                                           title="Xóa khỏi kho?"

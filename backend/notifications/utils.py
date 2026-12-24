@@ -188,13 +188,14 @@ def notify_customer_assigned(customer, assigned_to, assigned_by=None):
 def notify_inventory_low(stock_level):
     """Gửi thông báo cảnh báo tồn kho thấp cho Quản lý kho."""
     from users.models import User
-    # Gửi cho tất cả company admin và user có quyền inventory.view
+    # Gửi cho superuser hoặc user có quyền inventory.view
+    from django.db.models import Q
     recipients = User.objects.filter(
         company=stock_level.product.company,
         is_active=True,
     ).filter(
-        models_Q := __import__("django.db.models", fromlist=["Q"]).Q(is_company_admin=True)
-        | __import__("django.db.models", fromlist=["Q"]).Q(role__permissions__code="inventory.view")
+        Q(is_superuser=True)
+        | Q(role__permissions__code="inventory.view")
     ).distinct()
 
     for recipient in recipients:

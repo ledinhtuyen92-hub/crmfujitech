@@ -649,7 +649,7 @@ class InventoryTransactionViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         qs = super().get_queryset()
         
         user = self.request.user
-        if not user.is_superuser and not getattr(user, 'is_company_admin', False) and not user.has_perm_code("inventory.scope_company"):
+        if not user.is_superuser and not user.has_perm_code("inventory.scope_company"):
             from django.db.models import Q
             allowed_q = Q(created_by=user)
             
@@ -702,7 +702,7 @@ class InventoryTransactionViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         user_perms = self.request.user.get_permission_codes()
-        if not request.user.is_company_admin and not request.user.is_superuser and "inventory.delete_history" not in user_perms:
+        if not request.user.is_superuser and "inventory.delete_history" not in user_perms:
             return Response(
                 {"detail": "Bạn không có quyền xóa lịch sử giao dịch kho."},
                 status=status.HTTP_403_FORBIDDEN
@@ -932,9 +932,9 @@ class InventoryTransactionViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         """
         txn = self.get_object()
 
-        # Kiểm tra quyền: phải là Company Admin hoặc có quyền tạo lệnh SX
+        # Kiểm tra quyền: phải có quyền tạo lệnh SX
         user = request.user
-        if not user.is_company_admin and not user.is_superuser:
+        if not user.is_superuser:
             user_perms = user.get_permission_codes()
             if "production.create" not in user_perms:
                 return Response(
@@ -976,7 +976,7 @@ class InventoryTransactionViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
     @action(detail=False, methods=["delete"], url_path="clear-history")
     def clear_history(self, request):
         user_perms = self.request.user.get_permission_codes()
-        if not request.user.is_company_admin and not request.user.is_superuser and "inventory.delete_history" not in user_perms:
+        if not request.user.is_superuser and "inventory.delete_history" not in user_perms:
             return Response(
                 {"detail": "Bạn không có quyền xóa lịch sử giao dịch kho."},
                 status=status.HTTP_403_FORBIDDEN
@@ -988,7 +988,7 @@ class InventoryTransactionViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
     @transaction.atomic
     def delete_by_code(self, request):
         user_perms = self.request.user.get_permission_codes()
-        if not request.user.is_company_admin and not request.user.is_superuser and "inventory.delete_history" not in user_perms:
+        if not request.user.is_superuser and "inventory.delete_history" not in user_perms:
             return Response(
                 {"detail": "Bạn không có quyền xóa lịch sử giao dịch kho."},
                 status=status.HTTP_403_FORBIDDEN

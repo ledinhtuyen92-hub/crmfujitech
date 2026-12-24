@@ -39,7 +39,7 @@ def _scoped_omnichannel_unread_qs(model_cls, user, perm_codes: set[str], view_al
     if not user.company_id:
         return None
 
-    is_admin = bool(user.is_superuser or user.is_company_admin)
+    is_admin = bool(user.is_superuser)
     if not is_admin and not ({view_all_perm, view_unassigned_perm, view_perm} & perm_codes):
         return None
 
@@ -89,7 +89,7 @@ def clear_user_app_badge_unread(user_id: int) -> dict[str, int]:
         return result
 
     perm_codes: set[str] = set()
-    if not (user.is_superuser or user.is_company_admin) and user.role_id:
+    if not user.is_superuser and user.role_id:
         perm_codes = set(user.role.permissions.values_list("code", flat=True))
 
     result["notifications"] = Notification.objects.filter(recipient_id=user_id, is_read=False).update(is_read=True)
@@ -162,7 +162,7 @@ def get_user_app_badge_count(user_id: int, min_badge: int = 1) -> int:
 
     prefs = WebPushPreference.get_normalized_for_user(user)
     perm_codes: set[str] = set()
-    if not (user.is_superuser or user.is_company_admin) and user.role_id:
+    if not user.is_superuser and user.role_id:
         perm_codes = set(user.role.permissions.values_list("code", flat=True))
 
     total = 0

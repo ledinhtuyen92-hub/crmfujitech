@@ -28,9 +28,23 @@ from inventory.models import InventoryTransaction
 from crm.models import Customer
 
 
+class CanUseInternalChat(permissions.BasePermission):
+    """Kiểm tra quyền sử dụng Chat nội bộ (chat.view)."""
+
+    message = "Bạn không có quyền sử dụng Chat nội bộ."
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+        if user.is_superuser:
+            return True
+        return user.has_perm_code("chat.view")
+
+
 class ConversationViewSet(viewsets.ModelViewSet):
     """Quản lý các cuộc trò chuyện (Danh sách, Tạo mới, Chi tiết)."""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, CanUseInternalChat]
     serializer_class = ConversationDetailSerializer
     pagination_class = None
 
@@ -628,7 +642,7 @@ def compress_image_file(uploaded_file, max_dimension=1600, quality=80):
 
 
 @api_view(["GET"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([permissions.IsAuthenticated, CanUseInternalChat])
 def get_colleagues(request):
     """Lấy danh sách đồng nghiệp trong cùng công ty để bắt đầu chat 1-1."""
     user = request.user
@@ -657,7 +671,7 @@ def get_colleagues(request):
 
 
 @api_view(["GET"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([permissions.IsAuthenticated, CanUseInternalChat])
 def get_department_groups(request):
     """
     Lấy danh sách các nhóm phòng ban trong công ty.
@@ -721,7 +735,7 @@ def _format_money(val):
 
 
 @api_view(["GET"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([permissions.IsAuthenticated, CanUseInternalChat])
 def search_crm_documents(request):
     """
     Tìm kiếm nhanh chứng từ CRM (Đơn hàng, Báo giá, Phiếu xuất kho, Khách hàng)
@@ -829,7 +843,7 @@ def search_crm_documents(request):
 
 class ChatCompanyConfigView(APIView):
     """Cấu hình chính sách lưu trữ và dọn dẹp chat theo công ty."""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, CanUseInternalChat]
 
     def get(self, request):
         if not request.user.has_perm_code("chat.admin"):
@@ -855,7 +869,7 @@ class ChatCompanyConfigView(APIView):
 
 
 @api_view(["POST"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([permissions.IsAuthenticated, CanUseInternalChat])
 def trigger_clean_old_chat_files(request):
     """Thao tác thủ công của Admin: Dọn dẹp tệp tin cũ để giải phóng dung lượng ổ cứng."""
     user = request.user

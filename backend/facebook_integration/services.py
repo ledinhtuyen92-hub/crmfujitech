@@ -127,7 +127,7 @@ def notify_facebook_token_issue(
             company_id=page_config.company_id,
             is_active=True,
         ).filter(
-            Q(is_company_admin=True)
+            Q(is_superuser=True)
             | Q(role__permissions__code="facebook.manage_config")
             | (Q(id=page_config.assigned_to_id) if page_config.assigned_to_id else Q(pk__isnull=True))
         ).distinct()

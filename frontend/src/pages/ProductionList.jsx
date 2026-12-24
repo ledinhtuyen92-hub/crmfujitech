@@ -884,7 +884,7 @@ export default function ProductionList() {
       key: 'status',
       render: (st, r) => {
         const cfg = statusConfig[st] || { label: st, color: 'default' }
-        const hasDeliveryPerm = isCompanyAdmin || hasPermission('delivery.create')
+        const hasDeliveryPerm = hasPermission('delivery.create')
         
         return (
           <Space direction="vertical" size={4} align="center">
@@ -1013,7 +1013,7 @@ export default function ProductionList() {
                 title="Cấu hình cột hiển thị (Toàn Công ty)"
               />
             )}
-            {(isCompanyAdmin || hasPermission('production.manage_factory')) && (
+            {hasPermission('production.manage_factory') && (
               <Button
                 size="large"
                 icon={<SettingOutlined />}

@@ -320,7 +320,7 @@ export default function QuotationList() {
   const canCreate = hasPermission('sales.create')
   const canEdit = hasPermission('sales.edit')
   const canDelete = hasPermission('sales.delete')
-  const requireApproval = hasPermission('sales.require_approval') && !isCompanyAdmin
+  const requireApproval = hasPermission('sales.require_approval')
   const canExportPdf = hasPermission('sales.export_pdf')
   const canExportExcel = hasPermission('sales.export_excel')
   const [exportingExcel, setExportingExcel] = useState(false)
@@ -1116,7 +1116,7 @@ export default function QuotationList() {
       const myDeptId = user?.department
       // Chỉ chọn Giám đốc (admin công ty) hoặc Trưởng phòng phụ trách trực tiếp CÓ QUYỀN DUYỆT BÁO GIÁ
       const validApprovers = userList.filter(u => {
-        if (u.is_company_admin || u.is_superuser) return true
+        if (u.is_superuser) return true
         if (u.permissions && u.permissions.includes('sales.approve')) return true
         
         if (myDeptId && u.managed_department_ids && u.managed_department_ids.includes(myDeptId)) return true
@@ -1124,7 +1124,7 @@ export default function QuotationList() {
         
         return false
       })
-      setApprovers(validApprovers.length > 0 ? validApprovers : userList.filter(u => u.is_company_admin || u.is_superuser))
+      setApprovers(validApprovers.length > 0 ? validApprovers : userList.filter(u => u.is_superuser))
     } catch {
       messageApi.error('Lỗi tải danh sách người duyệt.')
     }
@@ -1167,13 +1167,13 @@ export default function QuotationList() {
       const userList = Array.isArray(res.data) ? res.data : (res.data?.results || [])
       const myDeptId = user?.department
       const validApprovers = userList.filter(u => {
-        if (u.is_company_admin || u.is_superuser) return true
+        if (u.is_superuser) return true
         if (u.permissions && u.permissions.includes('orders.approve')) return true
         if (myDeptId && u.managed_department_ids && u.managed_department_ids.includes(myDeptId)) return true
         if (myDeptId && u.department === myDeptId && u.id !== user?.id && u.role_name && u.role_name.toLowerCase().includes('trưởng')) return true
         return false
       })
-      setOrderApprovers(validApprovers.length > 0 ? validApprovers : userList.filter(u => u.is_company_admin || u.is_superuser))
+      setOrderApprovers(validApprovers.length > 0 ? validApprovers : userList.filter(u => u.is_superuser))
     } catch {
       messageApi.error('Lỗi tải danh sách người duyệt đơn hàng.')
     }
@@ -1221,6 +1221,10 @@ export default function QuotationList() {
   // ── Print or Export Quotation to PDF (Clean Window with Exact Title) ────
   const handlePrintOrPDF = () => {
     if (!selectedQuotation) return
+    if (!canExportPdf) {
+      messageApi.warning('Bạn chưa được cấp quyền "Xuất PDF báo giá".')
+      return
+    }
     const contentEl = document.querySelector('.printable-quotation-content')
     const qNum = selectedQuotation.quotation_number || 'Bao_Gia'
 
@@ -1371,7 +1375,7 @@ export default function QuotationList() {
     
     // Check if bypass is used but status is not accepted (for warning alert if needed)
     const requireSignature = hasPermission('sales.require_customer_signature');
-    const hasBypass = isCompanyAdmin || !requireSignature;
+    const hasBypass = !requireSignature;
     const isBypassingSignature = hasBypass && record.status !== 'accepted';
     
     setOrderModalVisible(true)
@@ -1390,7 +1394,7 @@ export default function QuotationList() {
       const myDeptId = user?.department
       
       const validApprovers = userList.filter(u => {
-        if (u.is_company_admin || u.is_superuser) return true
+        if (u.is_superuser) return true
         if (u.permissions && u.permissions.includes('orders.approve')) return true
         
         if (myDeptId && u.managed_department_ids && u.managed_department_ids.includes(myDeptId)) return true
@@ -1398,7 +1402,7 @@ export default function QuotationList() {
         
         return false
       })
-      setOrderApprovers(validApprovers.length > 0 ? validApprovers : userList.filter(u => u.is_company_admin || u.is_superuser))
+      setOrderApprovers(validApprovers.length > 0 ? validApprovers : userList.filter(u => u.is_superuser))
     } catch {
       messageApi.error('Lỗi tải danh sách người duyệt đơn hàng.')
     }
@@ -1466,7 +1470,7 @@ export default function QuotationList() {
     <Space wrap size={8}>
       {(() => {
         const requireSignature = hasPermission('sales.require_customer_signature');
-        const hasBypass = isCompanyAdmin || !requireSignature;
+        const hasBypass = !requireSignature;
         
         const canCreateOrder = record.status === 'accepted' || 
           (hasBypass && ['approved', 'sent'].includes(record.status)) ||
@@ -1522,7 +1526,7 @@ export default function QuotationList() {
           </Popconfirm>
         )
       })()}
-      <Tooltip title="Xem chi tiết & In PDF">
+      <Tooltip title={canExportPdf ? 'Xem chi tiết & In PDF' : 'Xem chi tiết'}>
         <Button
           type="text"
           shape="circle"
@@ -1581,7 +1585,7 @@ export default function QuotationList() {
           </Tooltip>
         </Space>
       )}
-      {canEdit && (isCompanyAdmin || record.status !== 'accepted') && (
+      {canEdit && (user?.is_superuser || record.status !== 'accepted') && (
         <Tooltip title="Sửa báo giá">
           <Button
             type="text"
@@ -1591,7 +1595,7 @@ export default function QuotationList() {
           />
         </Tooltip>
       )}
-      {canDelete && record.status !== 'pending_approval' && (isCompanyAdmin || record.status !== 'accepted') && (
+      {canDelete && record.status !== 'pending_approval' && (user?.is_superuser || record.status !== 'accepted') && (
         <Popconfirm
           title="Xoá báo giá?"
           description="Bạn có chắc chắn muốn xoá báo giá này không?"
@@ -3530,7 +3534,7 @@ export default function QuotationList() {
                   {(!requireApproval || ['approved', 'sent', 'accepted'].includes(editingQuotation?.status)) && (
                     <Option value="sent">Đã gửi</Option>
                   )}
-                  {isCompanyAdmin && <Option value="accepted">Đã chấp nhận</Option>}
+                  {user?.is_superuser && <Option value="accepted">Đã chấp nhận</Option>}
                   <Option value="rejected">Đã từ chối</Option>
                 </Select>
               </Form.Item>
@@ -3911,7 +3915,7 @@ export default function QuotationList() {
               </Space>
 
               <Space wrap size={8} style={{ width: isMobile ? '100%' : 'auto' }}>
-                {selectedQuotation?.public_token && (isCompanyAdmin || hasPermission('sales.require_customer_signature')) && selectedQuotation?.status !== 'pending_approval' && (!requireApproval || ['approved', 'sent', 'accepted'].includes(selectedQuotation?.status)) && (() => {
+                {selectedQuotation?.public_token && hasPermission('sales.require_customer_signature') && selectedQuotation?.status !== 'pending_approval' && (!requireApproval || ['approved', 'sent', 'accepted'].includes(selectedQuotation?.status)) && (() => {
                   if (isExpired) {
                     return (
                       <Button

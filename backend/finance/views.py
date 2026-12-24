@@ -14,7 +14,15 @@ from core.numbering import generate_receipt_code
 class OrderPaymentMilestoneViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
     queryset = OrderPaymentMilestone.objects.select_related("order", "company").prefetch_related("receipts").order_by("id")
     serializer_class = OrderPaymentMilestoneSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, ActionBasedPermission]
+    action_permissions = {
+        "list": "orders.view",
+        "retrieve": "orders.view",
+        "create": "finance.create_receipt",
+        "update": "finance.create_receipt",
+        "partial_update": "finance.create_receipt",
+        "destroy": "finance.delete",
+    }
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -27,7 +35,15 @@ class OrderPaymentMilestoneViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
 class PaymentReceiptViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
     queryset = PaymentReceipt.objects.select_related("order", "milestone", "created_by").order_by("-payment_date", "-created_at")
     serializer_class = PaymentReceiptSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, ActionBasedPermission]
+    action_permissions = {
+        "list": "orders.view",
+        "retrieve": "orders.view",
+        "create": "finance.create_receipt",
+        "update": "finance.create_receipt",
+        "partial_update": "finance.create_receipt",
+        "destroy": "finance.delete",
+    }
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -38,7 +54,7 @@ class PaymentReceiptViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
-        if not user.is_company_admin and not user.is_superuser and not user.has_perm_code("finance.create_receipt"):
+        if not user.is_superuser and not user.has_perm_code("finance.create_receipt"):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Bạn không có quyền lập phiếu thu.")
             
@@ -58,7 +74,7 @@ class PaymentReceiptViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         user = self.request.user
-        if not user.is_company_admin and not user.is_superuser and not user.has_perm_code("finance.delete"):
+        if not user.is_superuser and not user.has_perm_code("finance.delete"):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Bạn không có quyền xóa phiếu thu tiền.")
         instance.delete()

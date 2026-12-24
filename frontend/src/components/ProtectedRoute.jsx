@@ -24,8 +24,11 @@ export function SmartRedirect() {
   if (isModuleActive('zalo') && hasPermission('zalo.view')) return <Navigate to="/zalo/inbox" replace />
   if (isModuleActive('facebook') && hasPermission('facebook.view_inbox')) return <Navigate to="/facebook/inbox" replace />
   
-  // Trọng tài cuối cùng: nếu user có quyền config settings thì về trang setting general
-  if (hasPermission('settings.manage_general')) return <Navigate to="/settings/general" replace />
+  // Trọng tài cuối cùng: nếu user có quyền quản trị cài đặt thì về trang tương ứng
+  if (hasPermission('settings.company')) return <Navigate to="/settings/general" replace />
+  if (hasPermission('settings.users')) return <Navigate to="/settings/users" replace />
+  if (hasPermission('settings.departments')) return <Navigate to="/settings/departments" replace />
+  if (hasPermission('settings.roles')) return <Navigate to="/settings/roles" replace />
 
   // Nếu không có quyền nào cả (trường hợp role trống), về tạm login
   return <Navigate to="/login" replace />

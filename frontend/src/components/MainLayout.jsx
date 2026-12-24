@@ -452,33 +452,33 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             ],
           }
         ] : []),
-        ...(isCompanyAdmin ? [
+        ...(hasPermission(['settings.company', 'settings.users', 'settings.departments', 'settings.roles']) ? [
             { type: 'divider' },
             {
               key: 'settings-group',
               icon: <SettingOutlined />,
               label: 'Quản lý công ty',
               children: [
-                {
+                ...(hasPermission('settings.company') ? [{
                   key: '/settings/general',
                   icon: <SettingOutlined />,
                   label: <Link to="/settings/general">Cài đặt & Mẫu báo giá</Link>,
-                },
-                {
+                }] : []),
+                ...(hasPermission('settings.users') ? [{
                   key: '/settings/users',
                   icon: <UsergroupAddOutlined />,
                   label: <Link to="/settings/users">Nhân viên</Link>,
-                },
-                {
+                }] : []),
+                ...(hasPermission('settings.departments') ? [{
                   key: '/settings/departments',
                   icon: <TeamOutlined />,
                   label: <Link to="/settings/departments">Phòng ban</Link>,
-                },
-                {
+                }] : []),
+                ...(hasPermission('settings.roles') ? [{
                   key: '/settings/roles',
                   icon: <KeyOutlined />,
                   label: <Link to="/settings/roles">Vai trò & Quyền</Link>,
-                },
+                }] : []),
               ],
             },
           ]
