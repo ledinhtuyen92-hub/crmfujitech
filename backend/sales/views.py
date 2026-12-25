@@ -401,16 +401,26 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         if quotation.status != Quotation.STATUS_PENDING_APPROVAL:
             return Response({"detail": "Báo giá không ở trạng thái chờ duyệt."}, status=status.HTTP_400_BAD_REQUEST)
 
+        from approvals.utils import can_user_act_on_pending_step, get_pending_approval_step
+
+        pending_step = get_pending_approval_step(quotation)
+        can_act, deny_msg = can_user_act_on_pending_step(request.user, pending_step, "quotation", quotation.company)
+        if not can_act:
+            return Response({"detail": deny_msg}, status=status.HTTP_403_FORBIDDEN)
+
         from approvals.models import ApprovalRequest, ApprovalStep
         from django.contrib.contenttypes.models import ContentType
+        from django.utils import timezone
         ct = ContentType.objects.get_for_model(quotation)
         reqs = ApprovalRequest.objects.filter(content_type=ct, object_id=quotation.id, status=ApprovalRequest.STATUS_PENDING)
         for req in reqs:
             req.status = ApprovalRequest.STATUS_APPROVED
             req.save(update_fields=["status"])
-            for step in req.steps.filter(status=ApprovalStep.STATUS_PENDING):
-                step.status = ApprovalStep.STATUS_APPROVED
-                step.save(update_fields=["status"])
+            req.steps.filter(status=ApprovalStep.STATUS_PENDING).update(
+                status=ApprovalStep.STATUS_APPROVED,
+                acted_by=request.user,
+                acted_at=timezone.now(),
+            )
 
         quotation.status = Quotation.STATUS_APPROVED
         quotation.save(update_fields=["status"])
@@ -438,16 +448,26 @@ class QuotationViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         if quotation.status != Quotation.STATUS_PENDING_APPROVAL:
             return Response({"detail": "Báo giá không ở trạng thái chờ duyệt."}, status=status.HTTP_400_BAD_REQUEST)
 
+        from approvals.utils import can_user_act_on_pending_step, get_pending_approval_step
+
+        pending_step = get_pending_approval_step(quotation)
+        can_act, deny_msg = can_user_act_on_pending_step(request.user, pending_step, "quotation", quotation.company)
+        if not can_act:
+            return Response({"detail": deny_msg}, status=status.HTTP_403_FORBIDDEN)
+
         from approvals.models import ApprovalRequest, ApprovalStep
         from django.contrib.contenttypes.models import ContentType
+        from django.utils import timezone
         ct = ContentType.objects.get_for_model(quotation)
         reqs = ApprovalRequest.objects.filter(content_type=ct, object_id=quotation.id, status=ApprovalRequest.STATUS_PENDING)
         for req in reqs:
             req.status = ApprovalRequest.STATUS_REJECTED
             req.save(update_fields=["status"])
-            for step in req.steps.filter(status=ApprovalStep.STATUS_PENDING):
-                step.status = ApprovalStep.STATUS_REJECTED
-                step.save(update_fields=["status"])
+            req.steps.filter(status=ApprovalStep.STATUS_PENDING).update(
+                status=ApprovalStep.STATUS_REJECTED,
+                acted_by=request.user,
+                acted_at=timezone.now(),
+            )
 
         quotation.status = Quotation.STATUS_REJECTED
         quotation.save(update_fields=["status"])

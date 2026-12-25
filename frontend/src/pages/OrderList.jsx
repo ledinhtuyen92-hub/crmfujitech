@@ -1066,6 +1066,14 @@ export default function OrderList() {
   const canExportSingleExcel = hasPermission('orders.export_single_excel')
   const canExportExcel = hasPermission('orders.export_excel')
 
+  const canActOnPendingOrder = (record) => {
+    if (user?.is_superuser) return true
+    if (companySettings?.allow_delegate_approval !== false) return true
+    if (record.pending_approver_id) return record.pending_approver_id === user?.id
+    if (record.pending_approver_role_id) return record.pending_approver_role_id === user?.role
+    return true
+  }
+
   const handleExportOrderExcel = async (order) => {
     if (!order?.id) return
     if (!canExportSingleExcel) {
@@ -3758,7 +3766,7 @@ export default function OrderList() {
   // ── Table Columns ─────────────────────────────────────────────────────
   const renderOrderActions = (record) => (
     <Space wrap size={8}>
-      {record.status === 'pending' && canApprove && (
+      {record.status === 'pending' && canApprove && canActOnPendingOrder(record) && (
         <>
           <Button
             type="primary"

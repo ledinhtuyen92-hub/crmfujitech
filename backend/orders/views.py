@@ -496,6 +496,13 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        from approvals.utils import can_user_act_on_pending_step, get_pending_approval_step
+
+        pending_step = get_pending_approval_step(order)
+        can_act, deny_msg = can_user_act_on_pending_step(request.user, pending_step, "order", order.company)
+        if not can_act:
+            return Response({"detail": deny_msg}, status=status.HTTP_403_FORBIDDEN)
+
         raw_release = request.data.get("release_fulfillment", True)
         if isinstance(raw_release, str):
             release_fulfillment = raw_release.lower() not in ("false", "0", "no")
@@ -623,6 +630,13 @@ class OrderViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
                 {"detail": "Bạn không có quyền từ chối đơn hàng."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+
+        from approvals.utils import can_user_act_on_pending_step, get_pending_approval_step
+
+        pending_step = get_pending_approval_step(order)
+        can_act, deny_msg = can_user_act_on_pending_step(request.user, pending_step, "order", order.company)
+        if not can_act:
+            return Response({"detail": deny_msg}, status=status.HTTP_403_FORBIDDEN)
 
         if order.status != Order.STATUS_PENDING:
             return Response(

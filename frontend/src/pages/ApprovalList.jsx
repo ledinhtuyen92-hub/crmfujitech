@@ -17,9 +17,28 @@ const statusConfig = {
 }
 
 export default function ApprovalList() {
-  const { user, hasPermission } = useAuth()
+  const { user, hasPermission, companySettings } = useAuth()
   const canDelete = user?.is_superuser || hasPermission('approvals.delete')
   const canReleaseFulfillment = hasPermission('orders.release_fulfillment')
+
+  const canActOnApprovalStep = (record, pendingStep) => {
+    if (activeTab !== 'to_approve' || !pendingStep || record.status !== 'pending') return false
+    if (user?.is_superuser) return true
+    if (pendingStep.approver_user === user?.id) return true
+    if (!pendingStep.approver_user && pendingStep.approver_role === user?.role) return true
+    const titleLower = (record.title || '').toLowerCase()
+    const isOrder = titleLower.includes('đơn hàng')
+    const isQuotation = titleLower.includes('báo giá')
+    const allowDelegate = companySettings?.allow_delegate_approval !== false
+    if (allowDelegate || (!pendingStep.approver_user && !pendingStep.approver_role)) {
+      if (isOrder && hasPermission('orders.approve')) return true
+      if (isQuotation && hasPermission('sales.approve')) return true
+    }
+    if (!pendingStep.approver_user && !pendingStep.approver_role && !isOrder && !isQuotation && hasPermission('approvals.approve')) {
+      return true
+    }
+    return false
+  }
 
   const [activeTab, setActiveTab] = useState('to_approve')
   const [requests, setRequests] = useState([])
@@ -229,17 +248,7 @@ export default function ApprovalList() {
       render: (_, record) => {
         // Tìm bước duyệt mà user này có thể thao tác
         const pendingStep = (record.steps || []).find(s => s.status === 'pending')
-        let canAct = false
-        if (activeTab === 'to_approve' && pendingStep && record.status === 'pending') {
-          if (pendingStep.approver_user === user.id) canAct = true
-          if (!pendingStep.approver_user && pendingStep.approver_role === user.role) canAct = true
-          if (!pendingStep.approver_user && !pendingStep.approver_role) {
-            if (hasPermission('orders.approve') && record.title?.toLowerCase().includes('đơn hàng')) canAct = true
-            if (hasPermission('sales.approve') && record.title?.toLowerCase().includes('báo giá')) canAct = true
-            if (hasPermission('approvals.approve') && !record.title?.toLowerCase().includes('đơn hàng') && !record.title?.toLowerCase().includes('báo giá')) canAct = true
-          }
-          if (user.is_superuser) canAct = true
-        }
+        const canAct = canActOnApprovalStep(record, pendingStep)
 
         return (
           <Space>
@@ -299,17 +308,7 @@ export default function ApprovalList() {
       renderItem={(record) => {
         const cfg = statusConfig[record.status] || { label: record.status, color: 'default' }
         const pendingStep = (record.steps || []).find(s => s.status === 'pending')
-        let canAct = false
-        if (activeTab === 'to_approve' && pendingStep && record.status === 'pending') {
-          if (pendingStep.approver_user === user.id) canAct = true
-          if (!pendingStep.approver_user && pendingStep.approver_role === user.role) canAct = true
-          if (!pendingStep.approver_user && !pendingStep.approver_role) {
-            if (hasPermission('orders.approve') && record.title?.toLowerCase().includes('đơn hàng')) canAct = true
-            if (hasPermission('sales.approve') && record.title?.toLowerCase().includes('báo giá')) canAct = true
-            if (hasPermission('approvals.approve') && !record.title?.toLowerCase().includes('đơn hàng') && !record.title?.toLowerCase().includes('báo giá')) canAct = true
-          }
-          if (user.is_superuser) canAct = true
-        }
+        const canAct = canActOnApprovalStep(record, pendingStep)
 
         return (
           <List.Item

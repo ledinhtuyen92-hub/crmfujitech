@@ -119,6 +119,7 @@ export default function CompanyGeneralSettings() {
         require_order_installation_date: settingsRes.data.require_order_installation_date || false,
         require_order_factory: settingsRes.data.require_order_factory || false,
         require_order_delivery_address: settingsRes.data.require_order_delivery_address || false,
+        allow_delegate_approval: settingsRes.data.allow_delegate_approval !== false,
         quotation_template: settingsRes.data.quotation_template || null,
         default_quotation_terms: settingsRes.data.default_quotation_terms || '',
         custom_quotation_title: settingsRes.data.custom_quotation_title || '',
@@ -726,6 +727,27 @@ export default function CompanyGeneralSettings() {
               </Form.Item>
             </Col>
           </Row>
+
+          <div style={{ marginTop: 12, marginBottom: 16, padding: '14px 16px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10 }}>
+            <Row gutter={[16, 12]} align="middle">
+              <Col xs={24} md={8}>
+                <Form.Item
+                  name="allow_delegate_approval"
+                  valuePropName="checked"
+                  label={<Text strong>Cho phép duyệt hộ Đơn hàng & Báo giá</Text>}
+                  style={{ marginBottom: 0 }}
+                >
+                  <Switch checkedChildren="Bật (Duyệt hộ)" unCheckedChildren="Tắt (Đúng người)" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={16}>
+                <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6 }}>
+                  <div><strong>Khi Bật:</strong> Tất cả tài khoản có quyền duyệt Đơn hàng / Báo giá đều nhìn thấy yêu cầu ở mục <em>Phê duyệt → Cần tôi duyệt</em> và bấm duyệt hộ được cho nhau (kể cả khi sale đã chọn tên một người duyệt khác).</div>
+                  <div style={{ marginTop: 4 }}><strong>Khi Tắt:</strong> Chỉ đúng người (hoặc vai trò) được sale chỉ định khi trình duyệt mới thấy ở <em>Cần tôi duyệt</em> và mới bấm được nút Duyệt / Từ chối (trừ đơn/báo giá để chế độ <em>Duyệt chung</em>).</div>
+                </div>
+              </Col>
+            </Row>
+          </div>
 
           <Form.Item
             name="default_quotation_terms"
