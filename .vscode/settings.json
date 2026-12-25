@@ -1,5 +1,5 @@
 {
-  "python.defaultInterpreterPath": "${workspaceFolder}/venv_backend/Scripts/python.exe",
+  "python.defaultInterpreterPath": "./venv_backend/Scripts/python.exe",
   "python.analysis.extraPaths": [
     "${workspaceFolder}/backend"
   ],

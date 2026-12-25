@@ -1049,7 +1049,7 @@ def _add_centered_image_in_span(
     row_height_pt: float = 0.0,
 ):
     """Căn giữa tuyệt đối ảnh theo chiều ngang trên vùng cột merge (start_col..end_col)."""
-    col_px_list = [max(24.0, float(col_widths[c - 1]) * 7.5) for c in range(start_col, end_col + 1)]
+    col_px_list = [max(24.0, float(col_widths[c - 1]) * 6.8 + 4.0) for c in range(start_col, end_col + 1)]
     total_px = sum(col_px_list)
     target_left = max(4.0, (total_px - float(xl_img.width)) / 2.0)
 
@@ -1078,7 +1078,7 @@ def _add_centered_image_in_box(
     bottom_reserve_pt: float = 0.0,
 ):
     """Căn giữa ảnh cả chiều ngang lẫn chiều dọc bên trong vùng ô gộp (start_col..end_col, start_row..end_row)."""
-    col_px_list = [max(24.0, float(col_widths[c - 1]) * 7.5) for c in range(start_col, end_col + 1)]
+    col_px_list = [max(24.0, float(col_widths[c - 1]) * 6.8 + 4.0) for c in range(start_col, end_col + 1)]
     total_w_px = sum(col_px_list)
     target_left = max(4.0, (total_w_px - float(xl_img.width)) / 2.0)
 
@@ -1736,7 +1736,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                             txt_pt = 15.5 * _estimate_line_count(name_txt, col_chars) if name_txt else 0
                             if img_src:
                                 nat_w, nat_h = img_cache.get_natural_size(img_src)
-                                box_w_px = max(80, int(col_chars * 7.5 - 14))
+                                box_w_px = max(60, int(col_chars * 5.8 - 10))
                                 est_h_px = int(round(box_w_px * (nat_h / max(1, nat_w))))
                                 target_img_pt = min(195.0, max(105.0, est_h_px * 0.75)) if not name_txt else min(155.0, max(85.0, est_h_px * 0.75))
                                 min_group_pt = target_img_pt + txt_pt + 14
@@ -1778,7 +1778,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                         c_obj.value = v
                         c_obj.font = Font(name=font_name, size=10, color="334155")
                         child_img_src = cd.get(f"img_{col_id}") if lc.get("allowImageUpload") else None
-                        xl_d_img, _, d_h = img_cache.make_xl_image(child_img_src, max(56, int(col_chars * 6.0)), 60)
+                        xl_d_img, _, d_h = img_cache.make_xl_image(child_img_src, max(44, int(col_chars * 5.8 - 10)), 60)
                         c_obj.alignment = Alignment(
                             horizontal="center",
                             vertical="bottom" if xl_d_img else "center",
@@ -1793,7 +1793,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                         c_obj.value = item["note"] or ""
                         c_obj.font = Font(name=font_name, size=9.5, color="475569")
                         n_img_src = cd.get("note_image") if enable_note_img else None
-                        xl_n_img, _, n_h = img_cache.make_xl_image(n_img_src, min(110, max(72, int(col_chars * 6.0))), 64)
+                        xl_n_img, _, n_h = img_cache.make_xl_image(n_img_src, min(96, max(56, int(col_chars * 5.8 - 10))), 64)
                         c_obj.alignment = Alignment(
                             horizontal="center",
                             vertical="bottom" if xl_n_img else "center",
@@ -1855,7 +1855,7 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                         c_obj.value = cd.get(col_id) or ""
                         c_obj.font = Font(name=font_name, size=10, color="334155")
                         c_img_src = cd.get(f"img_{col_id}") if lc.get("allowImageUpload") else None
-                        xl_c_img, _, c_h = img_cache.make_xl_image(c_img_src, min(110, max(72, int(col_chars * 6.0))), 64)
+                        xl_c_img, _, c_h = img_cache.make_xl_image(c_img_src, min(96, max(56, int(col_chars * 5.8 - 10))), 64)
                         c_obj.alignment = Alignment(
                             horizontal="center",
                             vertical="bottom" if xl_c_img else "center",
@@ -1880,11 +1880,11 @@ def write_document_sheet(ws, obj, doc_type: str = "order", hide_pricing: bool = 
                     for r_i in range(g_start, g_end + 1):
                         _set_row_min_height(ws, r_i, (ws.row_dimensions[r_i].height or 22.0) + extra_per_row)
 
-            # Neo ảnh sản phẩm sau khi biết chiều cao tổng chính xác của khối merge (vừa khít ô & sắc nét)
+            # Neo ảnh sản phẩm sau khi biết chiều cao tổng chính xác của khối merge (vừa khít ô & sắc nét, không tràn cột)
             for g_start, g_end, cs, ce, col_chars, img_src, txt_pt in pending_name_images:
                 actual_total_pt = sum((ws.row_dimensions[r_i].height or 22.0) for r_i in range(g_start, g_end + 1))
-                avail_w_px = max(60, int(col_chars * 7.5 - 14))
-                avail_h_px = max(48, int((actual_total_pt - txt_pt) * 1.333 - 14))
+                avail_w_px = max(60, int(col_chars * 5.8 - 10))
+                avail_h_px = max(48, int((actual_total_pt - txt_pt) * 1.333 - 18))
                 xl_prod_img, _, _ = img_cache.make_xl_image(img_src, avail_w_px, avail_h_px)
                 if xl_prod_img:
                     _add_centered_image_in_box(

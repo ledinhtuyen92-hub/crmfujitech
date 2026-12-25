@@ -434,8 +434,12 @@ class ExcelExportTests(TestCase):
         # Logo + 1 ảnh sản phẩm cho cả nhóm 5 dòng
         self.assertEqual(len(ws._images), 2)
         prod_xl_img = ws._images[1]
-        # Kích thước hiển thị theo chiều cao khối 5 dòng phải lớn hơn hẳn mức 66px cũ
-        self.assertGreater(prod_xl_img.height, 140)
+        # Kích thước hiển thị theo EMU phải vừa khít bên trong cột B (width=28 -> ~190px) và cao hơn mức 66px cũ
+        disp_w_px = prod_xl_img.anchor.ext.cx / 9525.0
+        disp_h_px = prod_xl_img.anchor.ext.cy / 9525.0
+        col_b_width = ws.column_dimensions["B"].width
+        self.assertLessEqual(disp_w_px, col_b_width * 5.8)
+        self.assertGreater(disp_h_px, 140)
 
         # Kiểm tra file PNG gốc bên trong .xlsx giữ nguyên độ phân giải HD (600x800), không bị nén xuống thumbnail
         with zipfile.ZipFile(io.BytesIO(resp.content), "r") as zf:
