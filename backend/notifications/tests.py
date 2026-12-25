@@ -615,3 +615,77 @@ class WebPushIntegrationTests(TestCase):
                 title=f"Duyệt xuất kho nợ - {pending_order.order_number}",
             ).exists()
         )
+
+    def test_pending_orders_badge_and_pending_approver_name(self):
+        from django.contrib.contenttypes.models import ContentType
+        from approvals.models import ApprovalRequest, ApprovalStep
+        from crm.models import Customer
+        from orders.models import Order
+        from users.models import CompanySettings
+
+        CompanySettings.objects.update_or_create(
+            company=self.company,
+            defaults={"active_modules": ["crm", "orders", "approvals"]},
+        )
+        for code in ("orders.view", "orders.view_all", "orders.approve"):
+            perm, _ = Permission.objects.get_or_create(
+                code=code, defaults={"name": code, "module": "orders"}
+            )
+            self.role_zalo.permissions.add(perm)
+
+        self.user_b.company = self.company
+        self.user_b.full_name = "Nguyễn Anh Tuấn"
+        self.user_b.save(update_fields=["company", "full_name"])
+
+        cust = Customer.objects.create(company=self.company, name="Khach Badge", phone="0909999999")
+        order_shared = Order.objects.create(
+            company=self.company,
+            order_number="DH-SHARED-1",
+            customer=cust,
+            created_by=self.user_b,
+            status=Order.STATUS_PENDING,
+        )
+        order_assigned = Order.objects.create(
+            company=self.company,
+            order_number="DH-OTHER-2",
+            customer=cust,
+            created_by=self.user_b,
+            status=Order.STATUS_PENDING,
+        )
+        ct = ContentType.objects.get_for_model(Order)
+        req_shared = ApprovalRequest.objects.create(
+            company=self.company,
+            content_type=ct,
+            object_id=order_shared.id,
+            requester=self.user_b,
+            title="Phê duyệt Đơn hàng DH-SHARED-1",
+            status=ApprovalRequest.STATUS_PENDING,
+        )
+        ApprovalStep.objects.create(request=req_shared, step_order=1, status=ApprovalStep.STATUS_PENDING)
+
+        req_assigned = ApprovalRequest.objects.create(
+            company=self.company,
+            content_type=ct,
+            object_id=order_assigned.id,
+            requester=self.user_b,
+            title="Phê duyệt Đơn hàng DH-OTHER-2",
+            status=ApprovalRequest.STATUS_PENDING,
+        )
+        ApprovalStep.objects.create(
+            request=req_assigned,
+            step_order=1,
+            approver_user=self.user_b,
+            status=ApprovalStep.STATUS_PENDING,
+        )
+
+        self.client.force_authenticate(user=self.user_a)
+        badge_res = self.client.get("/api/notifications/unread-count/")
+        self.assertEqual(badge_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(badge_res.data["pending_approval_count"], 1)
+        self.assertEqual(badge_res.data["pending_orders_count"], 2)
+
+        orders_res = self.client.get("/api/orders/orders/?status=pending")
+        self.assertEqual(orders_res.status_code, status.HTTP_200_OK)
+        rows = {r["order_number"]: r for r in orders_res.data["results"]}
+        self.assertIsNone(rows["DH-SHARED-1"]["pending_approver_name"])
+        self.assertEqual(rows["DH-OTHER-2"]["pending_approver_name"], "Nguyễn Anh Tuấn")

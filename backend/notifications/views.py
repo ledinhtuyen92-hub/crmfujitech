@@ -162,9 +162,26 @@ def unread_count(request):
     base_approval_qs = qs
     pending_approval_count = base_approval_qs.count()
 
-    # Phê duyệt theo từng loại (Bán hàng, Đơn hàng)
+    # Phê duyệt theo từng loại (Bán hàng giữ theo yêu cầu được giao duyệt; Đơn hàng đếm theo số đơn Chờ duyệt mà user thấy)
     pending_sales_count = base_approval_qs.filter(content_type__model='quotation').count()
-    pending_orders_count = base_approval_qs.filter(content_type__model='order').count()
+    if request.user.is_superuser or (
+        request.user.role
+        and request.user.role.permissions.filter(code__in=["orders.view", "orders.view_all", "orders.approve"]).exists()
+    ):
+        from orders.models import Order
+        qs_orders = Order.objects.filter(
+            company=request.user.company,
+            status=Order.STATUS_PENDING,
+        )
+        if not request.user.is_superuser and not request.user.has_perm_code("orders.view_all"):
+            managed_deps = request.user.managed_departments.all()
+            order_scope_q = Q(created_by=request.user)
+            if managed_deps.exists():
+                order_scope_q |= Q(created_by__department__in=managed_deps)
+            if request.user.has_perm_code("delivery.shipper"):
+                order_scope_q |= Q(delivery_order__shipper_user=request.user)
+            qs_orders = qs_orders.filter(order_scope_q)
+        pending_orders_count = qs_orders.count()
 
     # 3. Sản xuất: đếm số lệnh chờ sản xuất
     if request.user.is_superuser or (request.user.role and request.user.role.permissions.filter(code__in=["production.update_step", "production.manage_factory", "production.view"]).exists()):
