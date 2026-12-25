@@ -1250,7 +1250,7 @@ function MainLayout({ children, isDarkMode, toggleTheme }) {
             return (
               <div
                 style={{
-                  padding: isMobile ? '12px 12px calc(76px + env(safe-area-inset-bottom, 0px))' : '24px',
+                  padding: isMobile ? '12px 12px calc(76px + env(safe-area-inset-bottom, 0px))' : '24px 24px 72px',
                   flex: '1 0 auto',
                   width: '100%',
                   minWidth: 0,

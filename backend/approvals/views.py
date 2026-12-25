@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from django.utils import timezone
 from django.db.models import Q
 
+from core.pagination import StandardPagination
 from users.views import TenantQuerySetMixin
 from .models import ApprovalRequest, ApprovalStep
 from .serializers import ApprovalRequestSerializer, ApprovalStepSerializer
@@ -14,6 +15,7 @@ class ApprovalRequestViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
     """
     serializer_class = ApprovalRequestSerializer
     permission_classes = [permissions.IsAuthenticated]
+    pagination_class = StandardPagination
 
     def get_queryset(self):
         qs = ApprovalRequest.objects.filter(company=self.request.user.company).prefetch_related('steps')
@@ -25,20 +27,27 @@ class ApprovalRequestViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
         if mode == "my_requests":
             qs = qs.filter(requester=user)
         elif mode == "to_approve":
-            if user.is_superuser:
-                # Superuser thấy tất cả đang chờ duyệt
-                qs = qs.filter(status="pending")
-            else:
-                # Chỉ thấy yêu cầu được chỉ định đích danh cho mình
+            # Tab "Cần tôi duyệt" luôn chỉ hiển thị các yêu cầu ĐANG CHỜ DUYỆT (pending)
+            qs = qs.filter(status=ApprovalRequest.STATUS_PENDING)
+            if not user.is_superuser:
+                # Chỉ thấy yêu cầu có bước đang chờ được chỉ định đích danh cho mình
                 # Hoặc chỉ định theo role (khi không có người cụ thể nào được chọn)
-                q_filter = Q(steps__approver_user=user)
+                q_filter = Q(steps__status=ApprovalStep.STATUS_PENDING, steps__approver_user=user)
                 if user.role:
                     # Fallback theo role chỉ khi step đó chưa có approver_user cụ thể
-                    q_filter |= Q(steps__approver_user__isnull=True, steps__approver_role=user.role)
+                    q_filter |= Q(
+                        steps__status=ApprovalStep.STATUS_PENDING,
+                        steps__approver_user__isnull=True,
+                        steps__approver_role=user.role,
+                    )
                 
                 # NẾU không có đích danh AI và CŨNG không có ROLE nào được chọn,
                 # thì rơi vào trường hợp "Duyệt chung" -> ai có quyền (has_perm) thì được duyệt
-                fallback_q = Q(steps__approver_user__isnull=True, steps__approver_role__isnull=True)
+                fallback_q = Q(
+                    steps__status=ApprovalStep.STATUS_PENDING,
+                    steps__approver_user__isnull=True,
+                    steps__approver_role__isnull=True,
+                )
                 perm_q = Q()
                 from django.contrib.contenttypes.models import ContentType
                 if hasattr(user, 'has_perm_code'):

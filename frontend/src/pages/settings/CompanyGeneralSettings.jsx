@@ -55,7 +55,7 @@ const { Option } = Select
 export default function CompanyGeneralSettings() {
   const navigate = useNavigate()
   const { token } = theme.useToken()
-  const { checkMaintenance, hasPermission, isCompanyAdmin } = useAuth()
+  const { checkMaintenance, hasPermission, isCompanyAdmin, refreshSettings } = useAuth()
   const { isMobile } = useResponsive()
   const canEditSettings = isCompanyAdmin || hasPermission('settings.company')
   const [messageApi, contextHolder] = message.useMessage()
@@ -211,6 +211,7 @@ export default function CompanyGeneralSettings() {
     try {
       await api.patch('users/company-settings/', values)
       messageApi.success('Cập nhật cài đặt chung thành công!')
+      if (refreshSettings) await refreshSettings()
       fetchData()
     } catch {
       messageApi.error('Lỗi khi lưu cài đặt.')

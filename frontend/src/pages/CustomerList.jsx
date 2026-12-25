@@ -382,27 +382,6 @@ function CustomerList() {
   // Tags Management
   const [tagModalVisible, setTagModalVisible] = useState(false)
 
-  // Pipeline status customization modal
-  const [pipelineModalVisible, setPipelineModalVisible] = useState(false)
-  const [pipelineForm] = Form.useForm()
-  const [savingPipeline, setSavingPipeline] = useState(false)
-
-  const handleSavePipelineLabels = async (values) => {
-    if (checkMaintenance()) return
-    setSavingPipeline(true)
-    try {
-      await api.patch('users/company-settings/', { pipeline_status_labels: values })
-      message.success('Cập nhật tên Trạng thái Pipeline thành công!')
-      setPipelineModalVisible(false)
-      if (refreshSettings) await refreshSettings()
-      fetchCustomers()
-    } catch {
-      message.error('Lỗi khi cập nhật tên Trạng thái Pipeline.')
-    } finally {
-      setSavingPipeline(false)
-    }
-  }
-
   // Import
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [importFile, setImportFile] = useState(null)
@@ -1179,19 +1158,13 @@ function CustomerList() {
   ]
 
   const moreActionItems = [
-    (isCompanyAdmin) && {
-      key: 'pipeline',
-      icon: <SettingOutlined />,
-      label: 'Tùy chỉnh Trạng thái Pipeline',
-      onClick: () => { if (!checkMaintenance()) setPipelineModalVisible(true) }
-    },
     (hasPermission('crm.manage_tags')) && {
       key: 'tags',
       icon: <TagsOutlined />,
       label: 'Quản lý Tags',
       onClick: () => { if (!checkMaintenance()) setTagModalVisible(true) }
     },
-    { type: 'divider' },
+    ...(hasPermission('crm.manage_tags') && (hasPermission('crm.import') || hasPermission('crm.export')) ? [{ type: 'divider' }] : []),
     (hasPermission('crm.import')) && {
       key: 'import',
       icon: <ImportOutlined />,
@@ -2269,65 +2242,6 @@ function CustomerList() {
             <Text type="success">Đã chọn file: {importFile.name}</Text>
           </div>
         )}
-      </Modal>
-
-      <Modal
-        title="🎯 Tùy chỉnh tên hiển thị Trạng thái Pipeline CRM"
-        open={pipelineModalVisible}
-        onCancel={() => setPipelineModalVisible(false)}
-        onOk={() => pipelineForm.submit()}
-        confirmLoading={savingPipeline}
-        width={650}
-        afterOpenChange={(open) => {
-          if (open) {
-            pipelineForm.setFieldsValue({
-              new: pipelineStatusLabels.new || 'Khách mới',
-              potential: pipelineStatusLabels.potential || 'Tiềm năng',
-              active: pipelineStatusLabels.active || 'Đang hoạt động',
-              has_order: pipelineStatusLabels.has_order || 'Đã có đơn hàng',
-              repeat_order: pipelineStatusLabels.repeat_order || 'Mua thêm đơn hàng',
-              lost: pipelineStatusLabels.lost || 'Đã mất',
-            })
-          }
-        }}
-      >
-        <Paragraph type="secondary" style={{ marginBottom: 16 }}>
-          Thay đổi tên gọi hiển thị của các bước trong quy trình chăm sóc khách hàng cho phù hợp với đặc thù nghiệp vụ của công ty bạn. Tên mới sẽ tự động cập nhật ngay trên toàn hệ thống.
-        </Paragraph>
-        <Form form={pipelineForm} layout="vertical" onFinish={handleSavePipelineLabels}>
-          <Row gutter={16}>
-            <Col xs={24} sm={12}>
-              <Form.Item name="new" label="1. Khách mới (new)">
-                <Input placeholder="VD: Khách mới / Lead nóng" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12}>
-              <Form.Item name="potential" label="2. Tiềm năng (potential)">
-                <Input placeholder="VD: Tìm hiểu nhu cầu / Đang tìm hiểu" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12}>
-              <Form.Item name="active" label="3. Đang hoạt động (active)">
-                <Input placeholder="VD: Sắp chốt / Tư vấn mẫu" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12}>
-              <Form.Item name="lost" label="4. Đã mất (lost)">
-                <Input placeholder="VD: Không còn nhu cầu / Thất bại" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12}>
-              <Form.Item name="has_order" label="5. Đã có đơn hàng (has_order) ⚡">
-                <Input placeholder="VD: Đã có đơn hàng" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12}>
-              <Form.Item name="repeat_order" label="6. Mua thêm đơn hàng (repeat_order) ⚡">
-                <Input placeholder="VD: Mua thêm đơn hàng / Khách quen" />
-              </Form.Item>
-            </Col>
-          </Row>
-        </Form>
       </Modal>
 
       <TagManagementModal 
