@@ -170,6 +170,9 @@ class QuotationSerializer(serializers.ModelSerializer):
     customer_email = serializers.SerializerMethodField()
     customer_city = serializers.SerializerMethodField()
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
+    pending_approver_id = serializers.SerializerMethodField()
+    pending_approver_role_id = serializers.SerializerMethodField()
+    pending_approver_name = serializers.SerializerMethodField()
     company_info = serializers.SerializerMethodField()
     customer_info = serializers.SerializerMethodField()
     order_status = serializers.SerializerMethodField()
@@ -192,6 +195,9 @@ class QuotationSerializer(serializers.ModelSerializer):
             "customer_city",
             "created_by",
             "created_by_name",
+            "pending_approver_id",
+            "pending_approver_role_id",
+            "pending_approver_name",
             "status",
             "status_display",
             "delivery_address",
@@ -228,7 +234,30 @@ class QuotationSerializer(serializers.ModelSerializer):
             "customer_name", "customer_phone", "customer_address", "customer_email", "customer_city",
             "created_by_name", "created_at", "updated_at", "company_info", "customer_info",
             "public_token", "public_link_expires_at", "signature_image", "signed_at", "customer_name_signed", "order_status",
+            "pending_approver_id", "pending_approver_role_id", "pending_approver_name",
         ]
+
+    def _pending_info(self, obj):
+        if obj.status != Quotation.STATUS_PENDING_APPROVAL:
+            return None
+        try:
+            from approvals.utils import get_pending_approval_info
+
+            return get_pending_approval_info(obj)
+        except Exception:
+            return None
+
+    def get_pending_approver_id(self, obj):
+        info = self._pending_info(obj)
+        return info["approver_user_id"] if info else None
+
+    def get_pending_approver_role_id(self, obj):
+        info = self._pending_info(obj)
+        return info["approver_role_id"] if info else None
+
+    def get_pending_approver_name(self, obj):
+        info = self._pending_info(obj)
+        return info["approver_name"] if info else None
 
     def get_company_info(self, obj):
         return get_company_info_dict(self, obj)

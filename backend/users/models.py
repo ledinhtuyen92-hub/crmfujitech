@@ -368,6 +368,11 @@ class CompanySettings(models.Model):
         verbose_name="Bắt buộc nhập Địa chỉ giao hàng",
         help_text="Bắt buộc nhập địa chỉ giao hàng khi tạo đơn hàng/báo giá.",
     )
+    allow_delegate_approval = models.BooleanField(
+        default=True,
+        verbose_name="Cho phép duyệt hộ Đơn hàng & Báo giá",
+        help_text="Bật: mọi người có quyền duyệt đều thấy ở mục Phê duyệt và bấm duyệt hộ được. Tắt: chỉ đúng người được chỉ định mới được duyệt.",
+    )
     code_include_company_prefix = models.BooleanField(
         default=True,
         verbose_name="Bao gồm tiền tố công ty trong mã",

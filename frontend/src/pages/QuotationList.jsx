@@ -1429,6 +1429,14 @@ export default function QuotationList() {
     }
   }
 
+  const canActOnPendingQuotation = (record) => {
+    if (user?.is_superuser) return true
+    if (companySettings?.allow_delegate_approval !== false) return true
+    if (record.pending_approver_id) return record.pending_approver_id === user?.id
+    if (record.pending_approver_role_id) return record.pending_approver_role_id === user?.role
+    return true
+  }
+
   const handleQuickApprove = async (id) => {
     try {
       await api.post(`/sales/quotations/${id}/quick-approve/`)
@@ -1559,7 +1567,7 @@ export default function QuotationList() {
           Trình duyệt
         </Button>
       ) : null}
-      {record.status === 'pending_approval' && hasPermission('sales.approve') && (
+      {record.status === 'pending_approval' && hasPermission('sales.approve') && canActOnPendingQuotation(record) && (
         <Space size={4}>
           <Tooltip title="Duyệt báo giá">
             <Button
@@ -1680,7 +1688,19 @@ export default function QuotationList() {
       title: 'Người tạo',
       dataIndex: 'created_by_name',
       key: 'created_by_name',
-      render: (val) => <Tag color="blue">{val || 'Hệ thống'}</Tag>,
+      render: (val, record) => (
+        <div>
+          <Tag color="blue">{val || 'Hệ thống'}</Tag>
+          {record.status === 'pending_approval' && (
+            <div style={{ marginTop: 2 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>Chờ duyệt:</Text>{' '}
+              <Tag color={record.pending_approver_name ? 'gold' : 'default'}>
+                {record.pending_approver_name || 'Duyệt chung'}
+              </Tag>
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       title: 'Tổng tiền',
@@ -3424,6 +3444,14 @@ export default function QuotationList() {
                     <Text type="secondary" style={{ fontSize: 13 }}>Ngày tạo: </Text>
                     <Text>{dayjs(record.created_at).format('DD/MM/YYYY')}</Text>
                   </div>
+                  {record.status === 'pending_approval' && (
+                    <div style={{ marginBottom: 4 }}>
+                      <Text type="secondary" style={{ fontSize: 13 }}>Chờ duyệt: </Text>
+                      <Tag color={record.pending_approver_name ? 'gold' : 'default'} style={{ margin: 0 }}>
+                        {record.pending_approver_name || 'Duyệt chung'}
+                      </Tag>
+                    </div>
+                  )}
                   <div style={{ marginBottom: 12 }}>
                     <Text type="secondary" style={{ fontSize: 13 }}>Tổng tiền: </Text>
                     <Text strong style={{ color: '#16a34a', fontSize: 15 }}>{Number(record.total_amount || 0).toLocaleString('vi-VN')} đ</Text>

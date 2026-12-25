@@ -679,6 +679,14 @@ class WebPushIntegrationTests(TestCase):
         )
 
         self.client.force_authenticate(user=self.user_a)
+        # Khi allow_delegate_approval=True (mặc định Kiểu B): cả Phê duyệt và Đơn hàng đều là 2
+        badge_on = self.client.get("/api/notifications/unread-count/")
+        self.assertEqual(badge_on.status_code, status.HTTP_200_OK)
+        self.assertEqual(badge_on.data["pending_approval_count"], 2)
+        self.assertEqual(badge_on.data["pending_orders_count"], 2)
+
+        # Khi tắt chế độ duyệt hộ: Phê duyệt chỉ còn 1 (của riêng user_a), Đơn hàng vẫn 2
+        CompanySettings.objects.filter(company=self.company).update(allow_delegate_approval=False)
         badge_res = self.client.get("/api/notifications/unread-count/")
         self.assertEqual(badge_res.status_code, status.HTTP_200_OK)
         self.assertEqual(badge_res.data["pending_approval_count"], 1)

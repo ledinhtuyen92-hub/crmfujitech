@@ -122,44 +122,18 @@ def unread_count(request):
             status=InventoryTransaction.STATUS_PENDING
         ).values('transaction_code').distinct().count()
 
-    # 2. Phê duyệt (Tổng): đếm số yêu cầu đang chờ chính user này duyệt
+    # 2. Phê duyệt (Tổng): đếm số yêu cầu đang chờ user duyệt (tôn trọng allow_delegate_approval)
     from approvals.models import ApprovalRequest
+    from approvals.utils import filter_pending_approvals_for_user
     from django.db.models import Q
-    from django.contrib.contenttypes.models import ContentType
 
-    qs = ApprovalRequest.objects.filter(company=request.user.company, status=ApprovalRequest.STATUS_PENDING)
-    
-    if not request.user.is_superuser:
-        # Chỉ hiển thị yêu cầu được chỉ định đích danh cho user
-        # Hoặc qua role khi step chưa có người cụ thể nào được chọn
-        q_filter = Q(steps__approver_user=request.user)
-        if request.user.role:
-            q_filter |= Q(steps__approver_user__isnull=True, steps__approver_role=request.user.role)
-            
-        fallback_q = Q(steps__approver_user__isnull=True, steps__approver_role__isnull=True)
-        perm_q = Q()
-        perms = getattr(request.user.role, 'permissions', None)
-        if perms:
-            perm_list = perms.values_list('code', flat=True)
-            if 'orders.approve' in perm_list:
-                from orders.models import Order
-                perm_q |= Q(content_type=ContentType.objects.get_for_model(Order))
-            if 'sales.approve' in perm_list:
-                from sales.models import Quotation
-                perm_q |= Q(content_type=ContentType.objects.get_for_model(Quotation))
-            if 'approvals.approve' in perm_list:
-                from orders.models import Order
-                from sales.models import Quotation
-                order_ct = ContentType.objects.get_for_model(Order)
-                quote_ct = ContentType.objects.get_for_model(Quotation)
-                perm_q |= ~Q(content_type__in=[order_ct, quote_ct])
-                
-        if perm_q != Q():
-            q_filter |= (fallback_q & perm_q)
-            
-        qs = qs.filter(q_filter).distinct()
-    
-    base_approval_qs = qs
+    base_approval_qs = filter_pending_approvals_for_user(
+        ApprovalRequest.objects.filter(
+            company=request.user.company,
+            status=ApprovalRequest.STATUS_PENDING,
+        ),
+        request.user,
+    )
     pending_approval_count = base_approval_qs.count()
 
     # Phê duyệt theo từng loại (Bán hàng giữ theo yêu cầu được giao duyệt; Đơn hàng đếm theo số đơn Chờ duyệt mà user thấy)
