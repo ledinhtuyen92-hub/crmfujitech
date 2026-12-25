@@ -307,6 +307,72 @@ def sync_media_from_r2(config, s3_client, logs):
     except Exception as e:
         logs.append(f"   [Cảnh báo] Lỗi khi pull media từ R2: {str(e)}")
 
+def _prepare_restore_json(json_path, logs):
+    """Lọc bỏ model hoặc field không tồn tại trên nhánh hiện tại để loaddata không lỗi."""
+    from django.apps import apps
+
+    with codecs.open(json_path, 'r', encoding='utf-8') as f:
+        records = json.load(f)
+
+    if not isinstance(records, list):
+        return json_path
+
+    valid_records = []
+    skipped_models = {}
+    skipped_fields = {}
+    model_cache = {}
+    for item in records:
+        if not isinstance(item, dict):
+            valid_records.append(item)
+            continue
+        model_label = item.get('model')
+        if not model_label or '.' not in model_label:
+            valid_records.append(item)
+            continue
+        if model_label not in model_cache:
+            app_label, model_name = model_label.split('.', 1)
+            try:
+                model_cls = apps.get_model(app_label, model_name)
+                model_cache[model_label] = {f.name for f in model_cls._meta.get_fields()}
+            except LookupError:
+                model_cache[model_label] = None
+
+        allowed_fields = model_cache[model_label]
+        if allowed_fields is None:
+            skipped_models[model_label] = skipped_models.get(model_label, 0) + 1
+            continue
+
+        raw_fields = item.get('fields')
+        if isinstance(raw_fields, dict):
+            filtered_fields = {}
+            for field_name, field_value in raw_fields.items():
+                if field_name in allowed_fields:
+                    filtered_fields[field_name] = field_value
+                else:
+                    skipped_fields.setdefault(model_label, set()).add(field_name)
+            if len(filtered_fields) != len(raw_fields):
+                item = {**item, 'fields': filtered_fields}
+
+        valid_records.append(item)
+
+    if not skipped_models and not skipped_fields:
+        return json_path
+
+    if skipped_models:
+        skipped_summary = ", ".join(f"{k} ({v})" for k, v in sorted(skipped_models.items()))
+        logs.append(f"   [Lưu ý] Bỏ qua dữ liệu của module không có trên phiên bản này: {skipped_summary}")
+    if skipped_fields:
+        fields_summary = ", ".join(
+            f"{m}: {', '.join(sorted(fs))}" for m, fs in sorted(skipped_fields.items())
+        )
+        logs.append(f"   [Lưu ý] Bỏ qua trường dữ liệu của phiên bản khác: {fields_summary}")
+
+    filtered_path = os.path.join(os.path.dirname(json_path), 'filtered_sync_data.json')
+    with codecs.open(filtered_path, 'w', encoding='utf-8') as f:
+        json.dump(valid_records, f, ensure_ascii=False)
+    return filtered_path
+
+
 @shared_task
 def run_restore_task(filename):
     from dashboard.models import SystemBackupConfig, BackupHistoryLog
@@ -314,7 +380,7 @@ def run_restore_task(filename):
     from botocore.client import Config
     import os
     import tarfile
-    from django.conf import settings
+    from django.db import transaction
     from django.core.management import call_command
     import shutil
     
@@ -354,8 +420,13 @@ def run_restore_task(filename):
         json_path = os.path.join(temp_dir, 'sync_data.json')
         
         if os.path.exists(json_path):
-            call_command('flush', '--no-input')
-            call_command('loaddata', json_path)
+            restore_json_path = _prepare_restore_json(json_path, logs)
+            with transaction.atomic():
+                # allow_cascade=True dùng TRUNCATE ... CASCADE để không lỗi FK khi DB có bảng từ nhánh khác (vd: live_sessions ở V2)
+                call_command('flush', '--no-input', allow_cascade=True)
+                call_command('loaddata', restore_json_path, ignorenonexistent=True)
+            # Tạo bản ghi BackupHistoryLog mới cho phiên restore này thay vì ghi đè bản ghi cũ vừa khôi phục
+            log.pk = None
             
         garbage_collect_media(logs)
         log.save()
