@@ -25,6 +25,9 @@ export default function ApprovalList() {
   const [requests, setRequests] = useState([])
   const [loading, setLoading] = useState(false)
   const [selectedReq, setSelectedReq] = useState(null)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
+  const [totalCount, setTotalCount] = useState(0)
   
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -49,21 +52,32 @@ export default function ApprovalList() {
   const [releaseFulfillment, setReleaseFulfillment] = useState(true)
   const [missingDimItems, setMissingDimItems] = useState([])
 
-  const fetchRequests = useCallback(async () => {
+  const fetchRequests = useCallback(async (page = currentPage, size = pageSize) => {
     setLoading(true)
     try {
-      const { data } = await api.get(`/approvals/requests/?mode=${activeTab}&search=${search}&status=${statusFilter}`)
-      setRequests(data.results || data)
+      const { data } = await api.get('/approvals/requests/', {
+        params: {
+          mode: activeTab,
+          search,
+          status: statusFilter,
+          page,
+          page_size: size,
+        },
+      })
+      const list = Array.isArray(data) ? data : (data?.results || [])
+      setRequests(list)
+      setTotalCount(data?.count ?? list.length)
+      setCurrentPage(page)
     } catch (err) {
       message.error('Lỗi tải danh sách phê duyệt')
     } finally {
       setLoading(false)
     }
-  }, [activeTab, search, statusFilter])
+  }, [activeTab, search, statusFilter, currentPage, pageSize])
 
   useEffect(() => {
-    fetchRequests()
-  }, [fetchRequests])
+    fetchRequests(1, pageSize)
+  }, [activeTab, search, statusFilter, pageSize])
 
   const openActionModal = async (req, step, type) => {
     setSelectedReq(req)
@@ -259,11 +273,29 @@ export default function ApprovalList() {
 
   const { isMobile, padding } = useResponsive()
 
+  const paginationConfig = {
+    current: currentPage,
+    pageSize: pageSize,
+    total: totalCount,
+    showSizeChanger: !isMobile,
+    pageSizeOptions: ['25', '50', '100'],
+    showTotal: (total, range) => `${range[0]}-${range[1]} / ${total} yêu cầu`,
+    size: isMobile ? 'small' : 'default',
+    style: isMobile ? undefined : { padding: '12px 84px 12px 16px', margin: 0 },
+    onChange: (page, nextSize) => {
+      if (nextSize && nextSize !== pageSize) {
+        setPageSize(nextSize)
+        return
+      }
+      fetchRequests(page, pageSize)
+    },
+  }
+
   const renderMobileList = () => (
     <List
       dataSource={requests}
       loading={loading}
-      pagination={{ pageSize: 25, size: "small" }}
+      pagination={paginationConfig}
       renderItem={(record) => {
         const cfg = statusConfig[record.status] || { label: record.status, color: 'default' }
         const pendingStep = (record.steps || []).find(s => s.status === 'pending')
@@ -416,7 +448,7 @@ export default function ApprovalList() {
               dataSource={requests} 
               rowKey="id" 
               loading={loading}
-              pagination={{ pageSize: 25 }}
+              pagination={paginationConfig}
             />
           </>
         )}
