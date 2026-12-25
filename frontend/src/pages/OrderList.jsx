@@ -4502,9 +4502,24 @@ export default function OrderList() {
       render: (_, r) => (
         <div>
           <div><Text type="secondary" style={{ fontSize: 12 }}>Tạo:</Text> <Tag color="blue">{r.created_by_name || '—'}</Tag></div>
-          {r.approved_by_name && (
+          {r.status === 'pending' ? (
+            <>
+              <div style={{ marginTop: 2 }}>
+                <Text type="secondary" style={{ fontSize: 12 }}>Chờ duyệt:</Text>{' '}
+                <Tag color={r.pending_approver_name ? 'gold' : 'default'}>
+                  {r.pending_approver_name || 'Duyệt chung'}
+                </Tag>
+              </div>
+              {r.approved_by_name && (
+                <div style={{ marginTop: 2 }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>Duyệt trước:</Text>{' '}
+                  <Tag color="default">{r.approved_by_name}</Tag>
+                </div>
+              )}
+            </>
+          ) : r.approved_by_name ? (
             <div style={{ marginTop: 2 }}><Text type="secondary" style={{ fontSize: 12 }}>Duyệt:</Text> <Tag color="green">{r.approved_by_name}</Tag></div>
-          )}
+          ) : null}
         </div>
       ),
     },
@@ -4912,6 +4927,14 @@ export default function OrderList() {
                     <Text type="secondary" style={{ fontSize: 13 }}>Ngày tạo: </Text>
                     <Text>{dayjs(record.created_at).format('DD/MM/YYYY')}</Text>
                   </div>
+                  {record.status === 'pending' && (
+                    <div style={{ marginBottom: 4 }}>
+                      <Text type="secondary" style={{ fontSize: 13 }}>Chờ duyệt: </Text>
+                      <Tag color={record.pending_approver_name ? 'gold' : 'default'} style={{ margin: 0 }}>
+                        {record.pending_approver_name || 'Duyệt chung'}
+                      </Tag>
+                    </div>
+                  )}
                   <div style={{ marginBottom: 12 }}>
                     <Text type="secondary" style={{ fontSize: 13 }}>Tổng tiền: </Text>
                     <Text strong style={{ color: '#16a34a', fontSize: 15 }}>{Number(record.total_amount || 0).toLocaleString('vi-VN')} đ</Text>

@@ -80,6 +80,7 @@ class OrderSerializer(serializers.ModelSerializer):
     customer_address = serializers.SerializerMethodField()
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
     approved_by_name = serializers.CharField(source="approved_by.full_name", read_only=True)
+    pending_approver_name = serializers.SerializerMethodField()
     financial_status_display = serializers.SerializerMethodField()
     payment_target_display = serializers.CharField(source="get_payment_target_display", read_only=True)
     paid_amount = serializers.FloatField(read_only=True)
@@ -118,6 +119,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "created_by_name",
             "approved_by",
             "approved_by_name",
+            "pending_approver_name",
             "status",
             "status_display",
             "delivery_address",
@@ -357,6 +359,41 @@ class OrderSerializer(serializers.ModelSerializer):
             ).exists()
         except Exception:
             return False
+
+    def get_pending_approver_name(self, obj):
+        if obj.status != Order.STATUS_PENDING:
+            return None
+        try:
+            from approvals.models import ApprovalRequest, ApprovalStep
+            from django.contrib.contenttypes.models import ContentType
+            ct = ContentType.objects.get_for_model(obj)
+            req = (
+                ApprovalRequest.objects.filter(
+                    content_type=ct,
+                    object_id=obj.id,
+                    status=ApprovalRequest.STATUS_PENDING,
+                )
+                .exclude(title__startswith="Duyệt xuất kho nợ")
+                .order_by("-id")
+                .first()
+            )
+            if not req:
+                return None
+            step = (
+                req.steps.filter(status=ApprovalStep.STATUS_PENDING)
+                .select_related("approver_user", "approver_role")
+                .order_by("step_order", "id")
+                .first()
+            )
+            if not step:
+                return None
+            if step.approver_user:
+                return step.approver_user.full_name or step.approver_user.username
+            if step.approver_role:
+                return f"Nhóm: {step.approver_role.name}"
+            return None
+        except Exception:
+            return None
 
     def get_has_pending_credit_request(self, obj):
         try:
