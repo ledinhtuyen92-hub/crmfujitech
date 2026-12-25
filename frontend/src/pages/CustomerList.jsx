@@ -2244,9 +2244,10 @@ function CustomerList() {
         )}
       </Modal>
 
-      <TagManagementModal 
-        open={tagModalVisible} 
-        onCancel={() => setTagModalVisible(false)} 
+      <TagManagementModal
+        open={tagModalVisible}
+        onCancel={() => setTagModalVisible(false)}
+        onTagsChanged={fetchAllTags}
       />
       
       {currentCustomer && (

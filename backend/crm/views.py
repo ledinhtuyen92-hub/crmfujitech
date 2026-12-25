@@ -22,6 +22,7 @@ class CustomerTagViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
     queryset = CustomerTag.objects.select_related("company").order_by("name")
     serializer_class = CustomerTagSerializer
     permission_classes = [permissions.IsAuthenticated, ActionBasedPermission]
+    pagination_class = None
     
     action_permissions = {
         "list": "crm.manage_tags",
