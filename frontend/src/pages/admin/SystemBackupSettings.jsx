@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react'
-import { Card, Tabs, Form, Input, Select, Button, Switch, Table, Tag, message, Space, Typography, TimePicker, Modal } from 'antd'
+import React, { useEffect, useState, useCallback } from 'react'
+import { Card, Tabs, Form, Input, Select, Button, Switch, Table, Tag, message, Space, Typography, TimePicker, Modal, Checkbox } from 'antd'
 import { SaveOutlined, PlayCircleOutlined, DeleteOutlined } from '@ant-design/icons'
 import api from '../../utils/api'
 import dayjs from 'dayjs'
@@ -19,15 +19,10 @@ export default function SystemBackupSettings() {
   const [restoreModalVisible, setRestoreModalVisible] = useState(false)
   const [selectedBackup, setSelectedBackup] = useState(null)
   const [adminPassword, setAdminPassword] = useState('')
+  const [syncMediaOnRestore, setSyncMediaOnRestore] = useState(true)
   const [restoring, setRestoring] = useState(false)
 
-  useEffect(() => {
-    if (activeTab === '1') fetchConfig()
-    if (activeTab === '2') fetchHistory()
-    if (activeTab === '3') fetchR2Backups()
-  }, [activeTab])
-
-  const fetchConfig = async () => {
+  const fetchConfig = useCallback(async () => {
     setLoading(true)
     try {
       const res = await api.get('dashboard/backup-config/')
@@ -44,10 +39,10 @@ export default function SystemBackupSettings() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [form])
 
-  const fetchHistory = async () => {
-    setHistoryLoading(true)
+  const fetchHistory = useCallback(async (silent = false) => {
+    if (!silent) setHistoryLoading(true)
     try {
       const res = await api.get('dashboard/backup-history/')
       const list = Array.isArray(res.data) ? res.data : res.data.results || []
@@ -55,11 +50,11 @@ export default function SystemBackupSettings() {
       const sorted = list.sort((a, b) => new Date(b.start_time) - new Date(a.start_time))
       setHistoryData(sorted)
     } catch (err) {
-      message.error('Không thể tải lịch sử backup.')
+      if (!silent) message.error('Không thể tải lịch sử backup.')
     } finally {
-      setHistoryLoading(false)
+      if (!silent) setHistoryLoading(false)
     }
-  }
+  }, [])
 
   const handleClearLogs = async () => {
     try {
@@ -71,7 +66,7 @@ export default function SystemBackupSettings() {
     }
   }
 
-  const fetchR2Backups = async () => {
+  const fetchR2Backups = useCallback(async () => {
     setR2Loading(true)
     try {
       const res = await api.get('dashboard/backup-config/list_r2_backups/')
@@ -81,7 +76,23 @@ export default function SystemBackupSettings() {
     } finally {
       setR2Loading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    if (activeTab === '1') fetchConfig()
+    if (activeTab === '2') fetchHistory()
+    if (activeTab === '3') fetchR2Backups()
+  }, [activeTab, fetchConfig, fetchHistory, fetchR2Backups])
+
+  const hasRunningJob = historyData.some((h) => h.status === 'processing' || h.status === 'running')
+
+  useEffect(() => {
+    if (activeTab !== '2' || !hasRunningJob) return undefined
+    const timer = setInterval(() => {
+      fetchHistory(true)
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [activeTab, hasRunningJob, fetchHistory])
 
   const handleConfirmRestore = async () => {
     if (!adminPassword) {
@@ -91,11 +102,13 @@ export default function SystemBackupSettings() {
     try {
       const res = await api.post('dashboard/backup-config/trigger_restore/', {
         filename: selectedBackup,
-        password: adminPassword
+        password: adminPassword,
+        sync_media: syncMediaOnRestore,
       })
       message.success(res.data.message)
       setRestoreModalVisible(false)
       setAdminPassword('')
+      setSyncMediaOnRestore(true)
       // Tự động chuyển qua tab log để xem
       setActiveTab('2')
     } catch (err) {
@@ -316,30 +329,32 @@ export default function SystemBackupSettings() {
           </Tabs.TabPane>
 
           <Tabs.TabPane tab="Lịch sử Backup (Logs)" key="2">
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16, gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
               <Button danger icon={<DeleteOutlined />} onClick={handleClearLogs}>Xoá lịch sử</Button>
-              <Button onClick={fetchHistory} loading={historyLoading}>Làm mới</Button>
+              <Button onClick={() => fetchHistory(false)} loading={historyLoading}>Làm mới</Button>
             </div>
-            <Table 
-              columns={columns} 
-              dataSource={historyData} 
-              rowKey="id" 
+            <Table
+              scroll={{ x: 'max-content' }}
+              columns={columns}
+              dataSource={historyData}
+              rowKey="id"
               loading={historyLoading}
               pagination={{ pageSize: 10 }}
             />
           </Tabs.TabPane>
 
           <Tabs.TabPane tab="Phục hồi (Restore)" key="3">
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
               <Text type="danger">
                 <strong>CẢNH BÁO:</strong> Việc phục hồi sẽ đè xoá toàn bộ dữ liệu mới hiện tại của hệ thống. Tất cả người dùng sẽ bị đăng xuất sau khi phục hồi thành công.
               </Text>
               <Button onClick={fetchR2Backups} loading={r2Loading}>Làm mới</Button>
             </div>
-            <Table 
-              columns={r2Columns} 
-              dataSource={r2Backups} 
-              rowKey="key" 
+            <Table
+              scroll={{ x: 'max-content' }}
+              columns={r2Columns}
+              dataSource={r2Backups}
+              rowKey="key"
               loading={r2Loading}
               pagination={{ pageSize: 10 }}
             />
@@ -358,6 +373,7 @@ export default function SystemBackupSettings() {
         onCancel={() => {
           setRestoreModalVisible(false)
           setAdminPassword('')
+          setSyncMediaOnRestore(true)
         }}
         confirmLoading={restoring}
         okText="BẮT ĐẦU PHỤC HỒI"
@@ -365,7 +381,17 @@ export default function SystemBackupSettings() {
       >
         <p>Bạn đang yêu cầu khôi phục lại máy chủ từ file:</p>
         <p><strong>{selectedBackup}</strong></p>
-        <br />
+        <div style={{ margin: '12px 0', padding: '10px 12px', background: '#f8fafc', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+          <Checkbox
+            checked={syncMediaOnRestore}
+            onChange={(e) => setSyncMediaOnRestore(e.target.checked)}
+          >
+            Kéo đồng bộ kèm file Media / Hình ảnh từ Cloudflare R2
+          </Checkbox>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4, marginLeft: 24 }}>
+            Bỏ chọn nếu muốn chỉ khôi phục nhanh Database (~30 giây) và giữ nguyên thư mục Media hiện tại.
+          </div>
+        </div>
         <p style={{ color: 'red' }}>
           Tất cả Đơn hàng, Khách hàng, Hình ảnh được tạo <strong>SAU</strong> thời điểm của file backup này sẽ bị <strong>XOÁ VĨNH VIỄN</strong> để đè dữ liệu cũ lên. Hành động này không thể hoàn tác!
         </p>

@@ -6,11 +6,24 @@ from io import StringIO
 import json
 import codecs
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
 from celery import shared_task
 from django.core.management import call_command
 from django.utils import timezone
 from dashboard.models import SystemBackupConfig, BackupHistoryLog
 from django.conf import settings
+
+
+def _flush_log(log, logs):
+    """Đồng bộ nội dung logs hiện tại xuống DB để giao diện theo dõi theo thời gian thực."""
+    if log is None:
+        return
+    log.logs = "\n".join(logs)
+    if log.pk:
+        log.save(update_fields=["logs"])
+    else:
+        log.save()
 
 @shared_task
 def schedule_check_backup():
@@ -42,13 +55,15 @@ def schedule_check_backup():
     
     return "Not scheduled to run now."
 
-def sync_media_to_r2(config, s3_client, logs):
+def sync_media_to_r2(config, s3_client, logs, log=None):
     import mimetypes
     from django.conf import settings
     logs.append("4. Đang đồng bộ Media lên Cloudflare R2 (Incremental Sync)...")
+    _flush_log(log, logs)
     media_dir = settings.MEDIA_ROOT
     if not os.path.exists(media_dir):
         logs.append("   [Bỏ qua] Thư mục media trống.")
+        _flush_log(log, logs)
         return
         
     bucket = config.r2_bucket_name
@@ -64,7 +79,7 @@ def sync_media_to_r2(config, s3_client, logs):
     except Exception as e:
         logs.append(f"   [Cảnh báo] Lỗi khi lấy danh sách file trên R2: {str(e)}")
         
-    uploaded_count = 0
+    to_upload = []
     skipped_count = 0
     
     for root, dirs, files in os.walk(media_dir):
@@ -72,25 +87,48 @@ def sync_media_to_r2(config, s3_client, logs):
             local_path = os.path.join(root, file)
             rel_path = os.path.relpath(local_path, media_dir)
             s3_key = prefix + rel_path.replace('\\', '/')
-            
             local_size = os.path.getsize(local_path)
             
             if s3_key not in remote_files or remote_files[s3_key] != local_size:
-                try:
-                    content_type = mimetypes.guess_type(local_path)[0] or 'application/octet-stream'
-                    s3_client.upload_file(
-                        local_path, 
-                        bucket, 
-                        s3_key,
-                        ExtraArgs={'ContentType': content_type}
-                    )
-                    uploaded_count += 1
-                except Exception as e:
-                    logs.append(f"   [Cảnh báo] Không thể upload {rel_path}: {str(e)}")
+                to_upload.append((local_path, rel_path, s3_key))
             else:
                 skipped_count += 1
+
+    uploaded_count = 0
+    failed_count = 0
+    total_upload = len(to_upload)
+    if total_upload:
+        logs.append(f"   Phát hiện {total_upload} file mới/cập nhật cần upload (bỏ qua {skipped_count} file cũ)...")
+        _flush_log(log, logs)
+
+        def _upload_one(item):
+            l_path, r_path, key = item
+            content_type = mimetypes.guess_type(l_path)[0] or 'application/octet-stream'
+            s3_client.upload_file(
+                l_path,
+                bucket,
+                key,
+                ExtraArgs={'ContentType': content_type}
+            )
+            return r_path
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            futures = {executor.submit(_upload_one, item): item for item in to_upload}
+            for idx, future in enumerate(as_completed(futures), start=1):
+                _, r_path, _ = futures[future]
+                try:
+                    future.result()
+                    uploaded_count += 1
+                except Exception as e:
+                    failed_count += 1
+                    if failed_count <= 5:
+                        logs.append(f"   [Cảnh báo] Không thể upload {r_path}: {str(e)}")
+                if idx % 100 == 0 and idx < total_upload:
+                    logs.append(f"   Tiến độ upload Media: {idx}/{total_upload} file...")
+                    _flush_log(log, logs)
                 
-    logs.append(f"   Thành công: Đã upload {uploaded_count} file mới. Đã bỏ qua {skipped_count} file cũ.")
+    logs.append(f"   Thành công: Đã upload {uploaded_count} file mới. Đã bỏ qua {skipped_count} file cũ." + (f" (Lỗi: {failed_count})" if failed_count else ""))
+    _flush_log(log, logs)
 
 @shared_task
 def run_automated_backup():
@@ -136,13 +174,16 @@ def run_automated_backup():
         # 3. Upload lên Cloudflare R2 / S3
         if config.r2_access_key and config.r2_secret_key and config.r2_bucket_name:
             logs.append("3. Đang tải file lên Cloudflare R2...")
+            _flush_log(log, logs)
             import boto3
+            from botocore.client import Config
             session = boto3.session.Session()
             s3_client = session.client(
                 service_name='s3',
                 endpoint_url=config.r2_endpoint_url,
                 aws_access_key_id=config.r2_access_key,
                 aws_secret_access_key=config.r2_secret_key,
+                config=Config(signature_version='s3v4', max_pool_connections=16),
                 region_name='auto'
             )
             
@@ -162,7 +203,7 @@ def run_automated_backup():
                     logs.append(f"   Đã xoá {len(delete_keys)} file DB cũ.")
             
             # 4. Sync Media incrementally
-            sync_media_to_r2(config, s3_client, logs)
+            sync_media_to_r2(config, s3_client, logs, log=log)
             
         else:
             logs.append("3. [Bỏ qua] Không có cấu hình R2/S3.")
@@ -267,10 +308,11 @@ def garbage_collect_media(logs):
                     
     logs.append(f"   Thành công: Đã dọn dẹp {deleted_count} file mồ côi.")
 
-def sync_media_from_r2(config, s3_client, logs):
+def sync_media_from_r2(config, s3_client, logs, log=None):
     from django.conf import settings
     import os
     logs.append("4. Đang kéo file từ Cloudflare R2 về VPS (Media Pull)...")
+    _flush_log(log, logs)
     
     media_dir = settings.MEDIA_ROOT
     os.makedirs(media_dir, exist_ok=True)
@@ -278,7 +320,7 @@ def sync_media_from_r2(config, s3_client, logs):
     bucket = config.r2_bucket_name
     prefix = 'media_sync/'
     
-    downloaded_count = 0
+    to_download = []
     skipped_count = 0
     
     try:
@@ -287,7 +329,8 @@ def sync_media_from_r2(config, s3_client, logs):
             if 'Contents' in page:
                 for obj in page['Contents']:
                     s3_key = obj['Key']
-                    if s3_key.endswith('/'): continue
+                    if s3_key.endswith('/'):
+                        continue
                     
                     rel_path = s3_key[len(prefix):]
                     local_path = os.path.join(media_dir, rel_path.replace('/', os.sep))
@@ -299,13 +342,47 @@ def sync_media_from_r2(config, s3_client, logs):
                             skipped_count += 1
                             continue
                             
-                    os.makedirs(os.path.dirname(local_path), exist_ok=True)
-                    s3_client.download_file(bucket, s3_key, local_path)
-                    downloaded_count += 1
-                    
-        logs.append(f"   Thành công: Đã kéo {downloaded_count} file mới. Đã bỏ qua {skipped_count} file cũ.")
+                    to_download.append((s3_key, local_path))
+
+        total_download = len(to_download)
+        downloaded_count = 0
+        failed_count = 0
+
+        if total_download:
+            logs.append(f"   Tìm thấy {total_download} file cần tải về (bỏ qua {skipped_count} file cũ)...")
+            _flush_log(log, logs)
+
+            # Tạo sẵn thư mục đích tránh race condition khi ghi đa luồng
+            for _, l_path in to_download:
+                os.makedirs(os.path.dirname(l_path), exist_ok=True)
+
+            def _download_one(item):
+                key, l_path = item
+                s3_client.download_file(bucket, key, l_path)
+
+            with ThreadPoolExecutor(max_workers=8) as executor:
+                futures = {executor.submit(_download_one, item): item for item in to_download}
+                for idx, future in enumerate(as_completed(futures), start=1):
+                    key, _ = futures[future]
+                    try:
+                        future.result()
+                        downloaded_count += 1
+                    except Exception as e:
+                        failed_count += 1
+                        if failed_count <= 5:
+                            logs.append(f"   [Cảnh báo] Lỗi tải {key}: {str(e)}")
+                    if idx % 100 == 0 and idx < total_download:
+                        logs.append(f"   Tiến độ tải Media: {idx}/{total_download} file...")
+                        _flush_log(log, logs)
+
+        logs.append(
+            f"   Thành công: Đã kéo {downloaded_count} file mới. Đã bỏ qua {skipped_count} file cũ."
+            + (f" (Lỗi: {failed_count})" if failed_count else "")
+        )
+        _flush_log(log, logs)
     except Exception as e:
         logs.append(f"   [Cảnh báo] Lỗi khi pull media từ R2: {str(e)}")
+        _flush_log(log, logs)
 
 def _prepare_restore_json(json_path, logs):
     """Lọc bỏ model hoặc field không tồn tại trên nhánh hiện tại để loaddata không lỗi."""
@@ -414,7 +491,7 @@ def _relax_extra_not_null_columns(logs):
 
 
 @shared_task
-def run_restore_task(filename):
+def run_restore_task(filename, sync_media=True):
     from dashboard.models import SystemBackupConfig, BackupHistoryLog
     import boto3
     from botocore.client import Config
@@ -429,7 +506,12 @@ def run_restore_task(filename):
         return "No config found."
     
     # Tạo log
-    log = BackupHistoryLog.objects.create(status='processing', action_type='restore', logs=f"Bắt đầu khôi phục từ file {filename}...")
+    mode_label = "" if sync_media else " (Chỉ Database, bỏ qua Media)"
+    log = BackupHistoryLog.objects.create(
+        status='processing',
+        action_type='restore',
+        logs=f"Bắt đầu khôi phục từ file {filename}{mode_label}...",
+    )
     logs = [log.logs]
     
     import tempfile
@@ -441,19 +523,19 @@ def run_restore_task(filename):
     
     try:
         logs.append("1. Đang tải file DB từ Cloudflare R2...")
-        log.save()
+        _flush_log(log, logs)
         s3_client = boto3.client(
             's3',
             endpoint_url=config.r2_endpoint_url,
             aws_access_key_id=config.r2_access_key,
             aws_secret_access_key=config.r2_secret_key,
-            config=Config(signature_version='s3v4'),
+            config=Config(signature_version='s3v4', max_pool_connections=16),
             region_name='auto'
         )
         s3_client.download_file(config.r2_bucket_name, filename, tar_path)
         
-        logs.append("2. Đang giải nén Database...")
-        log.save()
+        logs.append("2. Đang giải nén và nạp Database...")
+        _flush_log(log, logs)
         with tarfile.open(tar_path, "r:gz") as tar:
             tar.extractall(path=temp_dir)
             
@@ -461,6 +543,7 @@ def run_restore_task(filename):
         
         if os.path.exists(json_path):
             restore_json_path = _prepare_restore_json(json_path, logs)
+            _flush_log(log, logs)
             with transaction.atomic():
                 # allow_cascade=True dùng TRUNCATE ... CASCADE để không lỗi FK khi DB có bảng từ nhánh khác (vd: live_sessions ở V2)
                 call_command('flush', '--no-input', allow_cascade=True)
@@ -468,12 +551,17 @@ def run_restore_task(filename):
                 call_command('loaddata', restore_json_path, ignorenonexistent=True)
             # Tạo bản ghi BackupHistoryLog mới cho phiên restore này thay vì ghi đè bản ghi cũ vừa khôi phục
             log.pk = None
-            
-        garbage_collect_media(logs)
-        log.save()
-        
-        sync_media_from_r2(config, s3_client, logs)
-        log.save()
+            logs.append("   Thành công: Đã khôi phục xong dữ liệu Database.")
+            _flush_log(log, logs)
+
+        if sync_media:
+            garbage_collect_media(logs)
+            _flush_log(log, logs)
+            sync_media_from_r2(config, s3_client, logs, log=log)
+        else:
+            logs.append("3. [Bỏ qua] Chế độ chỉ khôi phục Database (giữ nguyên thư mục Media hiện tại).")
+            logs.append("4. [Bỏ qua] Không kéo lại file Media từ Cloudflare R2.")
+            _flush_log(log, logs)
             
         logs.append("Thành công: Đã phục hồi dữ liệu hoàn tất!")
         log.status = 'success'
