@@ -38,6 +38,7 @@ class ZaloOaConfigSerializer(serializers.ModelSerializer):
     is_token_near_expiry = serializers.BooleanField(read_only=True)
     token_expires_at_display = serializers.SerializerMethodField()
     resolved_app_id = serializers.CharField(source='get_app_id', read_only=True)
+    auto_refresh_enabled = serializers.SerializerMethodField()
 
     class Meta:
         model = ZaloOaConfig
@@ -45,17 +46,23 @@ class ZaloOaConfigSerializer(serializers.ModelSerializer):
             "id", "oa_name", "use_system_config", "app_id", "resolved_app_id", "oa_id", "secret_key",
             "access_token", "refresh_token", "token_expires_at",
             "token_expires_at_display", "is_token_near_expiry",
+            "needs_reauth", "last_refresh_error", "auto_refresh_enabled",
             "webhook_secret", "auto_send_payment_zns", "auto_send_delivery_zns", 
             "auto_send_birthday_zns", "auto_create_customer_from_phone", "auto_assign_lead_to_customer_assignee", "lead_cleanup_days",
             "request_phone_template", "request_email_template", "is_active", "ai_agent", "is_ai_active",
             "created_at", "updated_at",
         ]
         read_only_fields = ["id", "company", "created_at", "updated_at",
-                            "is_token_near_expiry", "token_expires_at_display"]
+                            "is_token_near_expiry", "token_expires_at_display",
+                            "needs_reauth", "last_refresh_error", "auto_refresh_enabled"]
         extra_kwargs = {
             "access_token": {"write_only": True},
             "refresh_token": {"write_only": True},
         }
+
+    def get_auto_refresh_enabled(self, obj):
+        from django.conf import settings
+        return bool(getattr(settings, "ZALO_AUTO_REFRESH_ENABLED", False))
 
     def get_token_expires_at_display(self, obj):
         if not obj.is_active or not obj.access_token:
@@ -89,6 +96,9 @@ class ZaloOaConfigWriteSerializer(serializers.ModelSerializer):
             from django.utils import timezone
             from datetime import timedelta
             attrs["token_expires_at"] = timezone.now() + timedelta(hours=25)
+        if attrs.get("refresh_token"):
+            attrs["needs_reauth"] = False
+            attrs["last_refresh_error"] = ""
         return attrs
 
 

@@ -15,7 +15,7 @@ import { useResponsive } from '../../hooks/useResponsive'
 const { Title, Text, Paragraph } = Typography
 
 export default function ZaloConfigPage() {
-  const { maintenanceMode } = useAuth()
+  const { maintenanceMode, checkMaintenance } = useAuth()
   const { isMobile } = useResponsive()
   const [configs, setConfigs] = useState([])
   const [config, setConfig] = useState(null)
@@ -30,6 +30,7 @@ export default function ZaloConfigPage() {
   const [aiAgents, setAiAgents] = useState([])
   const [tokenLogs, setTokenLogs] = useState([])
   const [tokenLogsLoading, setTokenLogsLoading] = useState(false)
+  const [clearingTokenLogs, setClearingTokenLogs] = useState(false)
   const [form] = Form.useForm()
 
   const fetchConfig = async (preferredId = null) => {
@@ -86,9 +87,23 @@ export default function ZaloConfigPage() {
       setTokenLogs(Array.isArray(res.data) ? res.data : [])
     } catch (err) {
       console.error(err)
-      message.error('Không thể tải lịch sử refresh token.')
+      message.error(err.response?.data?.detail || err.response?.data?.error || 'Không thể tải lịch sử refresh token.')
     } finally {
       setTokenLogsLoading(false)
+    }
+  }
+
+  const handleClearTokenLogs = async (configId) => {
+    if (!configId || checkMaintenance()) return
+    setClearingTokenLogs(true)
+    try {
+      const res = await api.delete(`/zalo/config/${configId}/token-logs/`)
+      setTokenLogs([])
+      message.success(res.data?.detail || 'Đã xóa lịch sử refresh token.')
+    } catch (err) {
+      message.error(err.response?.data?.detail || err.response?.data?.error || 'Không thể xóa lịch sử refresh token.')
+    } finally {
+      setClearingTokenLogs(false)
     }
   }
 
@@ -249,9 +264,12 @@ export default function ZaloConfigPage() {
     try {
       await api.post(`/zalo/config/${cfg.id}/refresh-token/`)
       message.success('Token đã được làm mới!')
-      fetchConfig()
+      fetchConfig(cfg.id)
+      fetchTokenLogs(cfg.id)
     } catch (err) {
       message.error(err.response?.data?.detail || 'Không thể làm mới token. Vui lòng bấm Đăng nhập & Lấy Token tự động.')
+      fetchConfig(cfg.id)
+      fetchTokenLogs(cfg.id)
     } finally { setRefreshing(false) }
   }
 
@@ -373,8 +391,13 @@ export default function ZaloConfigPage() {
                         <Tag color={item.is_active ? 'success' : 'warning'} icon={item.is_active ? <CheckCircleOutlined /> : <WarningOutlined />} style={{ margin: 0, borderRadius: 6 }}>
                           {item.is_active ? 'Đang chạy' : 'Đã ngắt'}
                         </Tag>
-                        {item.is_token_near_expiry && (
-                          <Tag color="error" icon={<WarningOutlined />} style={{ margin: 0, borderRadius: 6 }}>Sắp hết hạn!</Tag>
+                        {item.needs_reauth ? (
+                          <Tag color="error" icon={<CloseCircleOutlined />} style={{ margin: 0, borderRadius: 6 }}>Cần cấp lại Token</Tag>
+                        ) : item.is_token_near_expiry && (
+                          <Tag color="warning" icon={<WarningOutlined />} style={{ margin: 0, borderRadius: 6 }}>Sắp hết hạn!</Tag>
+                        )}
+                        {item.auto_refresh_enabled === false && (
+                          <Tag color="default" style={{ margin: 0, borderRadius: 6 }}>Tắt auto-refresh (Local)</Tag>
                         )}
                         {item.oa_id && <Tag color="blue" style={{ margin: 0, borderRadius: 6 }}>ID: {item.oa_id}</Tag>}
                         {item.use_system_config
@@ -385,6 +408,20 @@ export default function ZaloConfigPage() {
                         <ClockCircleOutlined />
                         <span>{item.token_expires_at_display ? `Hạn token: ${item.token_expires_at_display}` : 'Chưa có Token'}</span>
                       </div>
+                      {item.needs_reauth && (
+                        <Alert
+                          type="error"
+                          showIcon
+                          style={{ marginTop: 10, borderRadius: 8 }}
+                          message="Refresh Token đã bị thu hồi hoặc hết hạn — Auto-refresh đã tạm dừng"
+                          description={
+                            <span>
+                              {item.last_refresh_error ? `${item.last_refresh_error}. ` : ''}
+                              Vui lòng bấm <strong>Lấy Token</strong> để đăng nhập và cấp quyền mới.
+                            </span>
+                          }
+                        />
+                      )}
                     </div>
                   </div>
                 </Col>
@@ -519,14 +556,33 @@ export default function ZaloConfigPage() {
                       </Select>
                     )}
                     {config && (
-                      <Button
-                        size="small"
-                        icon={<ReloadOutlined />}
-                        onClick={() => fetchTokenLogs(config.id)}
-                        loading={tokenLogsLoading}
-                      >
-                        Tải lại
-                      </Button>
+                      <>
+                        <Button
+                          size="small"
+                          icon={<ReloadOutlined />}
+                          onClick={() => fetchTokenLogs(config.id)}
+                          loading={tokenLogsLoading}
+                        >
+                          Tải lại
+                        </Button>
+                        <Popconfirm
+                          title="Xóa toàn bộ lịch sử Refresh Token của OA này?"
+                          onConfirm={() => handleClearTokenLogs(config.id)}
+                          okText="Xóa"
+                          cancelText="Hủy"
+                          okButtonProps={{ danger: true }}
+                        >
+                          <Button
+                            size="small"
+                            danger
+                            icon={<DeleteOutlined />}
+                            loading={clearingTokenLogs}
+                            disabled={maintenanceMode}
+                          >
+                            Xóa lịch sử
+                          </Button>
+                        </Popconfirm>
+                      </>
                     )}
                   </div>
                   <Table
@@ -618,10 +674,10 @@ export default function ZaloConfigPage() {
             message={useSystemConfig ? "Bạn đang dùng Cấu hình Zalo App dùng chung của hệ thống. Bạn không cần phải tạo Zalo App riêng." : "Bạn đang tự cấu hình App riêng. Hãy lấy App ID và Secret Key từ trang developers.zalo.me"}
           />
           <Form.Item name="use_system_config" valuePropName="checked">
-            <Switch 
-              checkedChildren="Dùng cấu hình hệ thống (Khuyên dùng)" 
-              unCheckedChildren="Tự cấu hình App riêng" 
-              style={{ width: '100%' }} 
+            <Switch
+              checkedChildren="Dùng cấu hình hệ thống (Khuyên dùng)"
+              unCheckedChildren="Tự cấu hình App riêng"
+              style={{ width: '100%' }}
               onChange={(checked) => {
                 if (checked) {
                   form.setFieldsValue({
@@ -636,7 +692,7 @@ export default function ZaloConfigPage() {
           <Form.Item name="oa_name" label="Tên Zalo OA" rules={[{ required: true, message: 'Vui lòng nhập tên OA' }]}>
             <Input placeholder="VD: Mộc Lê Gia Official" prefix={<ApiOutlined />} size="large" />
           </Form.Item>
-          
+
           <div style={{ background: useSystemConfig ? '#f3f4f6' : 'transparent', padding: useSystemConfig ? 16 : 0, borderRadius: 8, marginBottom: 16 }}>
             <Row gutter={12}>
               <Col xs={24} md={12}>
@@ -682,17 +738,17 @@ export default function ZaloConfigPage() {
           />
 
           <Divider orientation="left" plain>Cấu hình Tự động & Dọn dẹp</Divider>
-          <Form.Item 
-            name="auto_create_customer_from_phone" 
-            label="Tự động quét & tạo Khách hàng khi phát hiện SĐT" 
+          <Form.Item
+            name="auto_create_customer_from_phone"
+            label="Tự động quét & tạo Khách hàng khi phát hiện SĐT"
             valuePropName="checked"
             help="Nếu bật: Khi khách gửi SĐT trong Zalo Inbox sẽ tự động thêm vào Khách hàng hệ thống."
           >
             <Switch checkedChildren="Bật tự động" unCheckedChildren="Tắt (Sale thêm thủ công)" />
           </Form.Item>
-          <Form.Item 
-            name="auto_assign_lead_to_customer_assignee" 
-            label="Tự động gán hội thoại theo Nhân viên phụ trách" 
+          <Form.Item
+            name="auto_assign_lead_to_customer_assignee"
+            label="Tự động gán hội thoại theo Nhân viên phụ trách"
             valuePropName="checked"
             help="Nếu bật: Khi hội thoại gắn với một Khách hàng đã có nhân viên phụ trách, hội thoại sẽ tự động gán cho nhân viên đó."
           >

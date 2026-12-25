@@ -417,6 +417,12 @@ class ZaloOaConfigViewSet(viewsets.ModelViewSet):
         "update": "zalo.config",
         "partial_update": "zalo.config",
         "destroy": "zalo.config",
+        "token_logs": "zalo.config",
+        "refresh_token": "zalo.config",
+        "verify_token": "zalo.config",
+        "exchange_oauth_code": "zalo.config",
+        "reconnect": "zalo.config",
+        "permanent_delete": "zalo.config",
     }
 
     def get_queryset(self):
@@ -430,10 +436,17 @@ class ZaloOaConfigViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(company=self.request.user.company)
 
-    @action(detail=True, methods=["get"], url_path="token-logs")
+    @action(detail=True, methods=["get", "delete"], url_path="token-logs")
     def token_logs(self, request, pk=None):
-        """Trả về 50 lần refresh token gần nhất của OA này."""
+        """Xem 30 lần refresh token gần nhất hoặc xóa toàn bộ lịch sử refresh của OA này."""
         config = self.get_object()
+        if request.method == "DELETE":
+            deleted_count, _ = config.token_refresh_logs.all().delete()
+            return Response({
+                "detail": f"Đã xóa {deleted_count} bản ghi lịch sử refresh token.",
+                "deleted_count": deleted_count,
+            })
+
         logs = config.token_refresh_logs.all()[:30]
         data = [{
             "id": log.id,
@@ -572,6 +585,8 @@ class ZaloOaConfigViewSet(viewsets.ModelViewSet):
                 config.refresh_token = res_json.get("refresh_token")
                 expires_in = int(res_json.get("expires_in", 90000))
                 config.token_expires_at = timezone.now() + timedelta(seconds=expires_in)
+                config.needs_reauth = False
+                config.last_refresh_error = ""
                 config.save()
 
                 # Ghi log OAuth thành công

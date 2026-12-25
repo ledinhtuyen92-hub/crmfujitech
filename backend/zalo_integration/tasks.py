@@ -22,18 +22,21 @@ logger = logging.getLogger(__name__)
 @shared_task(name="zalo.refresh_all_tokens", bind=True, max_retries=0)
 def refresh_all_zalo_tokens(self):
     """
-    Quét tất cả ZaloOaConfig còn active.
-    Nếu token sắp hết hạn (< 30 phút) hoặc đã hết hạn -> gọi Zalo API để refresh.
-    Chạy mỗi giờ qua Celery Beat.
-    
-    Lưu ý: Zalo cấp access_token sống 1 giờ và refresh_token là single-use.
-    Cửa sổ 30 phút đảm bảo không refresh ngay sau khi OAuth vừa lấy token mới.
+    Quét tất cả ZaloOaConfig còn active và chưa bị khóa re-auth.
+    Nếu token còn < 6 giờ hoặc đã hết hạn -> gọi Zalo API để refresh.
+    Chỉ chạy khi ZALO_AUTO_REFRESH_ENABLED=True (mặc định bật ở Production, tắt ở Localhost dev).
     """
+    from django.conf import settings
     from zalo_integration.models import ZaloOaConfig
     from zalo_integration.services import refresh_zalo_access_token
 
+    if not getattr(settings, "ZALO_AUTO_REFRESH_ENABLED", False):
+        logger.info("[ZaloTask:RefreshTokens] Đã tắt auto-refresh ở môi trường dev/localhost (ZALO_AUTO_REFRESH_ENABLED=False).")
+        return {"skipped_env": True, "reason": "ZALO_AUTO_REFRESH_ENABLED=False"}
+
     configs = ZaloOaConfig.objects.filter(
         is_active=True,
+        needs_reauth=False,
         refresh_token__isnull=False,
     ).exclude(refresh_token="")
 
@@ -41,40 +44,41 @@ def refresh_all_zalo_tokens(self):
     refreshed = 0
     failed = 0
     failed_oa_names = []
+    notify_oa_names = []
 
     logger.info(f"[ZaloTask:RefreshTokens] Bắt đầu kiểm tra {total} OA config(s)...")
 
     for config in configs:
         now = timezone.now()
         expires_at = config.token_expires_at
-        
-        # Log trạng thái chi tiết của từng OA
+
         if expires_at:
             remaining = (expires_at - now).total_seconds()
             logger.info(f"[ZaloTask:RefreshTokens] OA '{config.oa_name}': token hết hạn lúc {expires_at}, còn {remaining:.0f}s ({remaining/3600:.1f}h)")
         else:
             logger.info(f"[ZaloTask:RefreshTokens] OA '{config.oa_name}': chưa có token_expires_at -> cần refresh")
 
-        # Refresh nếu: chưa có expires_at, hoặc token còn dưới 30 phút, hoặc đã hết hạn
         if config.is_token_near_expiry:
-            logger.info(f"[ZaloTask:RefreshTokens] → Token cần refresh, đang gọi Zalo API cho OA: '{config.oa_name}'...")
-            success = refresh_zalo_access_token(config)
+            logger.info(f"[ZaloTask:RefreshTokens] -> Token cần refresh, đang gọi Zalo API cho OA: '{config.oa_name}'...")
+            success = refresh_zalo_access_token(config, trigger="auto")
             if success:
                 refreshed += 1
-                logger.info(f"[ZaloTask:RefreshTokens] ✅ Refresh thành công cho OA: '{config.oa_name}'")
+                logger.info(f"[ZaloTask:RefreshTokens] Refresh thành công cho OA: '{config.oa_name}'")
             else:
                 failed += 1
                 failed_oa_names.append(config.oa_name)
-                logger.error(f"[ZaloTask:RefreshTokens] ❌ Refresh THẤT BẠI cho OA: '{config.oa_name}'")
+                if getattr(config, "_newly_marked_reauth", False):
+                    notify_oa_names.append(config.oa_name)
+                logger.error(f"[ZaloTask:RefreshTokens] Refresh THẤT BẠI cho OA: '{config.oa_name}'")
         else:
-            logger.info(f"[ZaloTask:RefreshTokens] ⏭️ Token OA '{config.oa_name}' vẫn còn hạn, bỏ qua.")
+            logger.info(f"[ZaloTask:RefreshTokens] Token OA '{config.oa_name}' vẫn còn hạn, bỏ qua.")
 
-    # Gửi thông báo trong hệ thống nếu có OA refresh thất bại
-    if failed > 0:
+    # Chỉ gửi thông báo 1 lần khi OA vừa chuyển sang trạng thái cần cấp lại quyền (tránh spam mỗi giờ)
+    if notify_oa_names:
         try:
             from notifications.models import Notification
             from users.models import User
-            
+
             superadmins = User.objects.filter(is_superuser=True, is_active=True).select_related('company')
             for admin in superadmins:
                 if not admin.company:
@@ -83,11 +87,14 @@ def refresh_all_zalo_tokens(self):
                     company=admin.company,
                     recipient=admin,
                     type=Notification.TYPE_SYSTEM_UPDATE,
-                    title="⚠️ Zalo Token Refresh thất bại",
-                    message=f"Không thể tự động làm mới token cho {failed} Zalo OA: {', '.join(failed_oa_names)}. Vui lòng vào Cấu hình Zalo OA và bấm 'Lấy Token' để cấp lại.",
+                    title="Zalo Token đã hết hạn - Cần cấp lại",
+                    message=(
+                        f"Refresh Token của Zalo OA đã bị thu hồi hoặc hết hạn ({', '.join(notify_oa_names)}). "
+                        "Hệ thống đã tạm dừng tự động gia hạn để tránh lỗi lặp. Vui lòng vào Cấu hình Zalo OA và bấm 'Lấy Token' để cấp quyền lại."
+                    ),
                     link="/settings/zalo",
                 )
-            logger.info(f"[ZaloTask:RefreshTokens] Đã gửi thông báo cho {superadmins.count()} SuperAdmin về token refresh thất bại.")
+            logger.info(f"[ZaloTask:RefreshTokens] Đã gửi thông báo cho {superadmins.count()} SuperAdmin về OA cần cấp lại token.")
         except Exception as e:
             logger.warning(f"[ZaloTask:RefreshTokens] Không thể gửi thông báo: {e}")
 

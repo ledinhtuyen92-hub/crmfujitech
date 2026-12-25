@@ -468,107 +468,167 @@ def fetch_zalo_oa_info(access_token: str):
 
 # ── Refresh Token Zalo ────────────────────────────────────────────────────────
 
+FATAL_ZALO_REFRESH_ERRORS = {-14014, -124, -216, -213, -14004, -14016, -14017, -14020}
+
+
+def _sync_oa_instance(target, source):
+    """Đồng bộ các trường token mới nhất từ bản ghi DB vừa khóa về object trong bộ nhớ."""
+    for field in ("access_token", "refresh_token", "token_expires_at", "needs_reauth", "last_refresh_error"):
+        setattr(target, field, getattr(source, field))
+
+
 def refresh_zalo_access_token(oa_config, trigger="auto"):
     """
     Gọi Zalo API để đổi refresh_token lấy access_token mới.
-    Cập nhật ZaloOaConfig với token mới.
-    Ghi log kết quả vào ZaloTokenRefreshLog.
+    Sử dụng SELECT FOR UPDATE + double-check để tránh race condition khiến
+    single-use refresh_token bị hai tiến trình tiêu thụ cùng lúc.
+    Khi gặp lỗi thu hồi vĩnh viễn (-14014/-124), tự động bật needs_reauth=True
+    để dừng vòng lặp lỗi tự động.
 
     Args:
         oa_config: ZaloOaConfig instance
         trigger: "auto" | "manual" | "oauth"
 
     Returns:
-        True nếu thành công, False nếu thất bại.
+        True nếu thành công (hoặc đã được tiến trình khác vừa làm mới xong), False nếu thất bại.
     """
-    from zalo_integration.models import ZaloTokenRefreshLog
+    from django.db import transaction
+    from zalo_integration.models import ZaloOaConfig, ZaloTokenRefreshLog
 
-    old_expires_at = oa_config.token_expires_at
+    oa_config._newly_marked_reauth = False
+    oa_config._last_refresh_error = None
 
-    if not oa_config.refresh_token:
-        logger.warning(f"[ZaloToken] OA '{oa_config.oa_name}' không có refresh_token.")
-        ZaloTokenRefreshLog.objects.create(
-            oa_config=oa_config, status="failed", trigger=trigger,
-            error_message="Không có refresh_token", old_expires_at=old_expires_at,
-        )
-        return False
+    with transaction.atomic():
+        locked_oa = ZaloOaConfig.objects.select_for_update().get(pk=oa_config.pk)
+        old_expires_at = locked_oa.token_expires_at
 
-    app_id = oa_config.get_app_id()
-    secret_key = oa_config.get_secret_key()
-
-    if not app_id or not secret_key:
-        logger.error(f"[ZaloToken] OA '{oa_config.oa_name}' thiếu app_id hoặc secret_key.")
-        ZaloTokenRefreshLog.objects.create(
-            oa_config=oa_config, status="failed", trigger=trigger,
-            error_message="Thiếu app_id hoặc secret_key", old_expires_at=old_expires_at,
-        )
-        return False
-
-    try:
-        logger.info(f"[ZaloToken] Đang refresh token cho OA: '{oa_config.oa_name}' (app_id={app_id[:6]}...)")
-        
-        response = requests.post(
-            ZALO_TOKEN_URL,
-            headers={
-                "Content-Type": "application/x-www-form-urlencoded",
-                "secret_key": secret_key,
-            },
-            data={
-                "app_id": app_id,
-                "grant_type": "refresh_token",
-                "refresh_token": oa_config.refresh_token,
-            },
-            timeout=15,
-        )
-        response.raise_for_status()
-        data = response.json()
-
-        logger.info(f"[ZaloToken] Response từ Zalo cho OA '{oa_config.oa_name}': error_code={data.get('error', 'N/A')}, has_access_token={'access_token' in data}")
-
-        # Zalo trả về error code âm khi thất bại (ví dụ: -124 = refresh_token hết hạn)
-        error_code = data.get("error")
-        if error_code and int(error_code) < 0:
-            error_name = data.get("error_name", "")
-            error_desc = data.get("error_description", "")
-            error_reason = data.get("error_reason", "")
-            full_error = f"Zalo error={error_code}: {error_name or error_desc or error_reason}"
-            logger.error(f"[ZaloToken] ❌ Zalo từ chối refresh cho '{oa_config.oa_name}': {full_error}")
-            oa_config._last_refresh_error = error_name or error_desc or error_reason or f"Lỗi Zalo (code: {error_code})"
-            ZaloTokenRefreshLog.objects.create(
-                oa_config=oa_config, status="failed", trigger=trigger,
-                error_message=full_error, old_expires_at=old_expires_at,
-            )
+        # Nếu là chạy tự động và token đã được đánh dấu cần cấp lại -> bỏ qua, không spam Zalo
+        if trigger == "auto" and locked_oa.needs_reauth:
+            _sync_oa_instance(oa_config, locked_oa)
             return False
 
-        if "access_token" not in data:
-            logger.error(f"[ZaloToken] Refresh failed - không có access_token trong response: {data}")
-            oa_config._last_refresh_error = str(data)
+        # Double-check sau khi giữ lock: nếu tiến trình khác vừa refresh xong -> dùng luôn token mới
+        if trigger == "auto" and not locked_oa.is_token_near_expiry:
+            _sync_oa_instance(oa_config, locked_oa)
+            return True
+
+        if not locked_oa.refresh_token:
+            logger.warning(f"[ZaloToken] OA '{locked_oa.oa_name}' không có refresh_token.")
+            locked_oa.last_refresh_error = "Không có refresh_token"
+            locked_oa.save(update_fields=["last_refresh_error", "updated_at"])
             ZaloTokenRefreshLog.objects.create(
-                oa_config=oa_config, status="failed", trigger=trigger,
-                error_message=f"Response không chứa access_token: {data}", old_expires_at=old_expires_at,
+                oa_config=locked_oa, status="failed", trigger=trigger,
+                error_message="Không có refresh_token", old_expires_at=old_expires_at,
             )
+            oa_config._last_refresh_error = "Không có refresh_token"
+            _sync_oa_instance(oa_config, locked_oa)
             return False
 
-        expires_in = int(data.get("expires_in", 86400))
-        oa_config.access_token = data["access_token"]
-        oa_config.refresh_token = data.get("refresh_token", oa_config.refresh_token)
-        oa_config.token_expires_at = timezone.now() + timedelta(seconds=expires_in)
-        oa_config.save(update_fields=["access_token", "refresh_token", "token_expires_at"])
+        app_id = locked_oa.get_app_id()
+        secret_key = locked_oa.get_secret_key()
 
-        logger.info(f"[ZaloToken] ✅ Refreshed token cho OA: '{oa_config.oa_name}', hết hạn sau {expires_in}s ({oa_config.token_expires_at})")
-        ZaloTokenRefreshLog.objects.create(
-            oa_config=oa_config, status="success", trigger=trigger,
-            old_expires_at=old_expires_at, new_expires_at=oa_config.token_expires_at,
-        )
-        return True
+        if not app_id or not secret_key:
+            logger.error(f"[ZaloToken] OA '{locked_oa.oa_name}' thiếu app_id hoặc secret_key.")
+            locked_oa.last_refresh_error = "Thiếu app_id hoặc secret_key"
+            locked_oa.save(update_fields=["last_refresh_error", "updated_at"])
+            ZaloTokenRefreshLog.objects.create(
+                oa_config=locked_oa, status="failed", trigger=trigger,
+                error_message="Thiếu app_id hoặc secret_key", old_expires_at=old_expires_at,
+            )
+            oa_config._last_refresh_error = "Thiếu app_id hoặc secret_key"
+            _sync_oa_instance(oa_config, locked_oa)
+            return False
 
-    except requests.RequestException as e:
-        logger.error(f"[ZaloToken] ❌ Request error cho '{oa_config.oa_name}': {e}")
-        ZaloTokenRefreshLog.objects.create(
-            oa_config=oa_config, status="failed", trigger=trigger,
-            error_message=f"Network error: {str(e)}", old_expires_at=old_expires_at,
-        )
-        return False
+        try:
+            logger.info(f"[ZaloToken] Đang refresh token cho OA: '{locked_oa.oa_name}' (app_id={app_id[:6]}...)")
+
+            response = requests.post(
+                ZALO_TOKEN_URL,
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "secret_key": secret_key,
+                },
+                data={
+                    "app_id": app_id,
+                    "grant_type": "refresh_token",
+                    "refresh_token": locked_oa.refresh_token,
+                },
+                timeout=20,
+            )
+            response.raise_for_status()
+            data = response.json()
+
+            logger.info(f"[ZaloToken] Response từ Zalo cho OA '{locked_oa.oa_name}': error_code={data.get('error', 'N/A')}, has_access_token={'access_token' in data}")
+
+            error_code = data.get("error")
+            if error_code is not None and int(error_code) < 0:
+                code_int = int(error_code)
+                error_name = data.get("error_name", "")
+                error_desc = data.get("error_description", "")
+                error_reason = data.get("error_reason", "")
+                full_error = f"Zalo error={code_int}: {error_name or error_desc or error_reason}"
+                logger.error(f"[ZaloToken] ❌ Zalo từ chối refresh cho '{locked_oa.oa_name}': {full_error}")
+                oa_config._last_refresh_error = error_name or error_desc or error_reason or f"Lỗi Zalo (code: {code_int})"
+
+                is_fatal = code_int in FATAL_ZALO_REFRESH_ERRORS or "refresh token" in full_error.lower()
+                was_needs_reauth = locked_oa.needs_reauth
+                locked_oa.last_refresh_error = full_error
+                if is_fatal:
+                    locked_oa.needs_reauth = True
+                    oa_config._newly_marked_reauth = not was_needs_reauth
+                locked_oa.save(update_fields=["needs_reauth", "last_refresh_error", "updated_at"])
+
+                ZaloTokenRefreshLog.objects.create(
+                    oa_config=locked_oa, status="failed", trigger=trigger,
+                    error_message=full_error, old_expires_at=old_expires_at,
+                )
+                _sync_oa_instance(oa_config, locked_oa)
+                return False
+
+            if "access_token" not in data:
+                logger.error(f"[ZaloToken] Refresh failed - không có access_token trong response: {data}")
+                err_txt = str(data)
+                oa_config._last_refresh_error = err_txt
+                locked_oa.last_refresh_error = f"Response không chứa access_token: {err_txt}"
+                locked_oa.save(update_fields=["last_refresh_error", "updated_at"])
+                ZaloTokenRefreshLog.objects.create(
+                    oa_config=locked_oa, status="failed", trigger=trigger,
+                    error_message=locked_oa.last_refresh_error, old_expires_at=old_expires_at,
+                )
+                _sync_oa_instance(oa_config, locked_oa)
+                return False
+
+            expires_in = int(data.get("expires_in", 86400))
+            locked_oa.access_token = data["access_token"]
+            locked_oa.refresh_token = data.get("refresh_token", locked_oa.refresh_token)
+            locked_oa.token_expires_at = timezone.now() + timedelta(seconds=expires_in)
+            locked_oa.needs_reauth = False
+            locked_oa.last_refresh_error = ""
+            locked_oa.save(update_fields=[
+                "access_token", "refresh_token", "token_expires_at",
+                "needs_reauth", "last_refresh_error", "updated_at",
+            ])
+
+            logger.info(f"[ZaloToken] ✅ Refreshed token cho OA: '{locked_oa.oa_name}', hết hạn sau {expires_in}s ({locked_oa.token_expires_at})")
+            ZaloTokenRefreshLog.objects.create(
+                oa_config=locked_oa, status="success", trigger=trigger,
+                old_expires_at=old_expires_at, new_expires_at=locked_oa.token_expires_at,
+            )
+            _sync_oa_instance(oa_config, locked_oa)
+            return True
+
+        except requests.RequestException as e:
+            err_msg = f"Network error: {str(e)}"
+            logger.error(f"[ZaloToken] ❌ Request error cho '{locked_oa.oa_name}': {e}")
+            oa_config._last_refresh_error = err_msg
+            locked_oa.last_refresh_error = err_msg
+            locked_oa.save(update_fields=["last_refresh_error", "updated_at"])
+            ZaloTokenRefreshLog.objects.create(
+                oa_config=locked_oa, status="failed", trigger=trigger,
+                error_message=err_msg, old_expires_at=old_expires_at,
+            )
+            _sync_oa_instance(oa_config, locked_oa)
+            return False
 
 
 # ── Gửi ZNS ──────────────────────────────────────────────────────────────────
