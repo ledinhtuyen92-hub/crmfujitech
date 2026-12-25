@@ -1902,7 +1902,7 @@
   "pk": 10,
   "fields": {
     "password": "pbkdf2_sha256$1000000$halV050DEgRX2pqBbGQ613$nW5p+jMCYj5NJLie14+dIPK/l987cKEMs2CU4IJPNLU=",
-    "last_login": "2026-12-24T04:21:54.530Z",
+    "last_login": "2026-12-25T03:07:13.001Z",
     "is_superuser": false,
     "username": "dinhtuyen_fuji",
     "first_name": "",
@@ -378175,7 +378175,7 @@
     "title": "KHẨN CẤP: Token Facebook 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đã ngừng hoạt động",
     "message": "Toàn bộ Token của Trang 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đều không hợp lệ (Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.). Vui lòng vào Cấu hình Facebook để kết nối lại ngay.",
     "link": "/settings/facebook",
-    "is_read": false,
+    "is_read": true,
     "created_at": "2026-12-24T08:00:00.804Z"
   }
 },
@@ -378205,7 +378205,7 @@
     "title": "KHẨN CẤP: Token Facebook 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đã ngừng hoạt động",
     "message": "Toàn bộ Token của Trang 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đều không hợp lệ (Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.). Vui lòng vào Cấu hình Facebook để kết nối lại ngay.",
     "link": "/settings/facebook",
-    "is_read": false,
+    "is_read": true,
     "created_at": "2026-12-24T10:00:01.114Z"
   }
 },
@@ -378235,8 +378235,68 @@
     "title": "KHẨN CẤP: Token Facebook 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đã ngừng hoạt động",
     "message": "Toàn bộ Token của Trang 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đều không hợp lệ (Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.). Vui lòng vào Cấu hình Facebook để kết nối lại ngay.",
     "link": "/settings/facebook",
-    "is_read": false,
+    "is_read": true,
     "created_at": "2026-12-24T12:30:00.891Z"
+  }
+},
+{
+  "model": "notifications.notification",
+  "pk": 2666,
+  "fields": {
+    "company": 15,
+    "recipient": 2,
+    "sender": null,
+    "type": "system_update",
+    "title": "KHẨN CẤP: Token Facebook 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đã ngừng hoạt động",
+    "message": "Toàn bộ Token của Trang 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đều không hợp lệ (Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.). Vui lòng vào Cấu hình Facebook để kết nối lại ngay.",
+    "link": "/settings/facebook",
+    "is_read": false,
+    "created_at": "2026-12-24T15:00:00.711Z"
+  }
+},
+{
+  "model": "notifications.notification",
+  "pk": 2667,
+  "fields": {
+    "company": 15,
+    "recipient": 10,
+    "sender": null,
+    "type": "system_update",
+    "title": "KHẨN CẤP: Token Facebook 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đã ngừng hoạt động",
+    "message": "Toàn bộ Token của Trang 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đều không hợp lệ (Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.). Vui lòng vào Cấu hình Facebook để kết nối lại ngay.",
+    "link": "/settings/facebook",
+    "is_read": true,
+    "created_at": "2026-12-24T15:00:00.737Z"
+  }
+},
+{
+  "model": "notifications.notification",
+  "pk": 2668,
+  "fields": {
+    "company": 15,
+    "recipient": 2,
+    "sender": null,
+    "type": "system_update",
+    "title": "KHẨN CẤP: Token Facebook 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đã ngừng hoạt động",
+    "message": "Toàn bộ Token của Trang 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đều không hợp lệ (Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.). Vui lòng vào Cấu hình Facebook để kết nối lại ngay.",
+    "link": "/settings/facebook",
+    "is_read": false,
+    "created_at": "2026-12-25T02:07:53.834Z"
+  }
+},
+{
+  "model": "notifications.notification",
+  "pk": 2669,
+  "fields": {
+    "company": 15,
+    "recipient": 10,
+    "sender": null,
+    "type": "system_update",
+    "title": "KHẨN CẤP: Token Facebook 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đã ngừng hoạt động",
+    "message": "Toàn bộ Token của Trang 'FujiTech Group- Nhà Máy Sản Xuất Cửa Composite' đều không hợp lệ (Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.). Vui lòng vào Cấu hình Facebook để kết nối lại ngay.",
+    "link": "/settings/facebook",
+    "is_read": true,
+    "created_at": "2026-12-25T02:07:54.378Z"
   }
 },
 {
@@ -415149,6 +415209,58 @@
   }
 },
 {
+  "model": "zalo_integration.zalotokenrefreshlog",
+  "pk": 932,
+  "fields": {
+    "oa_config": 1,
+    "status": "failed",
+    "trigger": "auto",
+    "error_message": "Zalo error=-14014: Invalid refresh token.",
+    "old_expires_at": "2026-10-14T07:34:06.715Z",
+    "new_expires_at": null,
+    "created_at": "2026-12-24T14:00:00.168Z"
+  }
+},
+{
+  "model": "zalo_integration.zalotokenrefreshlog",
+  "pk": 933,
+  "fields": {
+    "oa_config": 1,
+    "status": "failed",
+    "trigger": "auto",
+    "error_message": "Zalo error=-14014: Invalid refresh token.",
+    "old_expires_at": "2026-10-14T07:34:06.715Z",
+    "new_expires_at": null,
+    "created_at": "2026-12-24T15:00:00.160Z"
+  }
+},
+{
+  "model": "zalo_integration.zalotokenrefreshlog",
+  "pk": 934,
+  "fields": {
+    "oa_config": 1,
+    "status": "failed",
+    "trigger": "auto",
+    "error_message": "Zalo error=-14014: Invalid refresh token.",
+    "old_expires_at": "2026-10-14T07:34:06.715Z",
+    "new_expires_at": null,
+    "created_at": "2026-12-25T02:07:52.985Z"
+  }
+},
+{
+  "model": "zalo_integration.zalotokenrefreshlog",
+  "pk": 935,
+  "fields": {
+    "oa_config": 1,
+    "status": "failed",
+    "trigger": "auto",
+    "error_message": "Zalo error=-14014: Invalid refresh token.",
+    "old_expires_at": "2026-10-14T07:34:06.715Z",
+    "new_expires_at": null,
+    "created_at": "2026-12-25T03:00:00.256Z"
+  }
+},
+{
   "model": "zalo_integration.sociallead",
   "pk": 4,
   "fields": {
@@ -415837,7 +415949,7 @@
     "token_account_name": "",
     "token_status": "invalid",
     "token_last_error": "Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.",
-    "token_last_checked_at": "2026-12-24T13:00:00.047Z",
+    "token_last_checked_at": "2026-12-25T03:30:00.035Z",
     "backup_tokens": [],
     "webhook_verify_token": "",
     "page_avatar": "https://scontent-kul3-1.xx.fbcdn.net/v/t39.30808-1/752484777_1655031116623287_7832735897997958050_n.jpg?stp=cp0_dst-jpg_s50x50_tt6&_nc_cat=106&ccb=1-7&_nc_sid=f907e8&_nc_eui2=AeHqTUYqCP-QRpIJp44t8y_h_xILdSFTSY__Egt1IVNJj4YKtB21k2ku_qQ_Hf6MWi1pl2eWyEDM-Udiy3-uS1-K&_nc_ohc=reIoBZTiG3QQ7kNvwH976vq&_nc_oc=Ado3BFHrao4gOQj2zaGiRmesGTZvHEQ8MC67Kn1RCStS3xjx7AoeO--rnK6IBMx28k4&_nc_zt=24&_nc_ht=scontent-kul3-1.xx&edm=AGaHXAAEAAAA&_nc_gid=g904h2va7LuPLnRuKzblFA&_nc_tpa=Q5bMBQKxEJLSpya-y3hlJ1l4kXlIHsnDytLW5dxC_JBjZKRVJQM1c5a1f8U6bEziHY0fiTKK3G8BiX0XYA&oh=00_AQONeXJ1sgtp2QZgy9IEAZu_6dTmRaR2it3O5gP3to7riw&oe=6AD3751A",
@@ -415858,7 +415970,7 @@
     "enable_keyword_reply": false,
     "enable_ai_fallback": false,
     "created_at": "2026-08-27T02:04:31.897Z",
-    "updated_at": "2026-12-24T13:00:00.701Z"
+    "updated_at": "2026-12-25T03:30:08.069Z"
   }
 },
 {
@@ -456534,7 +456646,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-25T21:15:15.119Z",
     "last_message_preview": "Anh ơi, mẫu cửa composite vân gỗ này chịu nước tuyệt đối và chống mối mọt rất tốt ạ. Không biết công trình nhà mình dự kiến lắp khoảng bao nhiêu bộ để em hỗ trợ tư vấn kỹ hơn cho anh?",
     "ai_summary": "Khách hỏi giá và chất liệu mẫu cửa composite vân gỗ chỉ nhôm kích thước 90x190, bot đang hỏi thăm lại nhu cầu số lượng bộ để tư vấn.",
@@ -456867,7 +456979,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-26T00:15:14.410Z",
     "last_message_preview": "Công trình nhà mình đã xây đến phần để ô chờ cửa chưa anh? Anh cần em hỗ trợ tính chuẩn kích thước xây thô cho thợ chừa sẵn không ạ?",
     "ai_summary": "Khách hỏi kích thước cửa thông phòng (900) và WC (700), đã tư vấn về kích thước phủ bì và ô chờ. Đang hỏi thăm lại tiến độ sau 12h không phản hồi.",
@@ -456933,7 +457045,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-25T05:30:12.920Z",
     "last_message_preview": "Anh đã đo được kích thước cửa nhà mình chưa ạ? Nếu có kích thước sơ bộ hoặc mẫu anh thích, em có thể lên dự toán chi phí trọn gói gửi anh tham khảo trước nhé ạ.",
     "ai_summary": "Khách hỏi giá cửa theo m2, shop giải thích tính theo bộ và hỏi số lượng. Khách im lặng 12h, shop nhắn hỏi kích thước/mẫu để dự toán chi phí.",
@@ -457098,7 +457210,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-25T20:00:12.308Z",
     "last_message_preview": "Anh đã chọn được mẫu cửa ưng ý cho công trình nhà mình chưa ạ? Nếu cần em gửi thêm bảng màu và mẫu thực tế để anh tham khảo nhé ạ.",
     "ai_summary": "Khách hỏi địa chỉ showroom và chất liệu cửa composite. Đã giải thích chất liệu, khách ngưng phản hồi 12h, đang nhắn tin follow up.",
@@ -457231,7 +457343,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-25T17:00:12.618Z",
     "last_message_preview": "Anh ơi, công trình nhà mình đang làm cửa cho phòng ngủ hay nhà vệ sinh vậy ạ? Em gửi thêm một số mẫu đẹp phù hợp với không gian để anh tham khảo nhé.",
     "ai_summary": "Khách hỏi giá cửa composite, shop đã báo giá tham khảo từ 2.950k/bộ và hỏi số lượng. Khách im lặng 12h, shop nhắn tin gợi mở tiếp tục cuộc trò chuyện.",
@@ -457264,7 +457376,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-25T17:15:13.111Z",
     "last_message_preview": "Em chào anh chị, không biết công trình nhà mình đã đến giai đoạn hoàn thiện cửa chưa ạ? Anh chị thích phong cách cửa hiện đại hay tân cổ điển để em gửi thêm mẫu anh chị tham khảo nhé?",
     "ai_summary": "Khách hỏi về chính sách bảo hành, CSKH đã giải đáp (36 tháng cửa, 12 tháng phụ kiện). Khách im lặng sau 12h, CSKH nhắn tin follow-up hỏi thăm tiến độ công trình.",
@@ -457463,7 +457575,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-25T21:15:13.557Z",
     "last_message_preview": "Anh đã chọn được tông màu hay phong cách cửa yêu thích cho 7 bộ cửa nhà mình chưa ạ? Nếu có em gửi trước vài mẫu thực tế để anh tham khảo nhé.",
     "ai_summary": "Khách hỏi kích thước cửa composite, dự định làm 7 bộ cửa cho phòng ngủ và vệ sinh. Đã xin SĐT nhưng khách chưa phản hồi sau 12h.",
@@ -457496,7 +457608,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-25T22:15:12.789Z",
     "last_message_preview": "Chị ơi, công trình nhà mình đã đo được kích thước ô chờ chưa ạ? Nếu có kích thước cụ thể hoặc mẫu mã yêu thích, chị nhắn em để em lên báo giá chi tiết cho mình nhé ạ.",
     "ai_summary": "Khách hỏi giá và kích thước cửa composite, được báo kích thước tiêu chuẩn và giá tham khảo nhưng chưa phản hồi lại.",
@@ -457529,7 +457641,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-25T23:00:12.444Z",
     "last_message_preview": "Anh ơi, công trình nhà mình ở Hà Tĩnh đã xây thô xong chưa ạ? Em gửi thêm một số mẫu cửa đẹp phù hợp kích thước nhà mình để anh tham khảo trước nhé ạ.",
     "ai_summary": "Khách hỏi giá cửa composite lắp tại Hà Tĩnh kích thước 900x2400, CSKH đang chăm sóc lại sau 12h chưa phản hồi",
@@ -457630,7 +457742,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-25T23:15:10.760Z",
     "last_message_preview": "Dạ không biết anh đang quan tâm cửa nhựa composite lắp cho vị trí phòng ngủ hay nhà vệ sinh ạ?",
     "ai_summary": "Khách nhắn 'alo ạ' rồi không phản hồi sau hơn 12h, CSKH nhắn tin hỏi thăm nhu cầu lắp đặt.",
@@ -457795,7 +457907,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-26T00:45:12.966Z",
     "last_message_preview": "Anh chị đã cân đối được số lượng và kích thước cửa cho nhà mình chưa ạ? Nếu cần tham khảo thêm mẫu mã hoặc cần hỗ trợ đo đạc thực tế, anh chị cứ nhắn em nhé.",
     "ai_summary": "Khách hỏi giá và kích thước cửa composite, sau khi tư vấn khách im lặng >12h, CSKH nhắn tin hỏi thăm lại.",
@@ -457828,7 +457940,7 @@
     "is_ai_active": false,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-25T12:42:51.346Z",
     "last_message_preview": "Khách chưa phản hồi sau 12h, gửi tin nhắn gợi mở nhu cầu công trình.",
     "ai_summary": "Khách chưa phản hồi sau 12h, gửi tin nhắn gợi mở nhu cầu công trình.",
@@ -457860,7 +457972,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-26T01:00:12.490Z",
     "last_message_preview": "Anh chị đã đo được kích thước ô chờ cửa nhà mình chưa ạ? Nếu cần bên em hỗ trợ tư vấn mẫu mã hay cách đo chuẩn kỹ thuật thì cứ nhắn em nhé ạ.",
     "ai_summary": "Khách hỏi kích thước cửa composite, CSKH đã giải đáp kích thước tiêu chuẩn và hỏi kích thước ô chờ. Sau 12h khách chưa phản hồi, CSKH nhắn tin hỏi thăm lại.",
@@ -457925,7 +458037,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-26T01:30:12.603Z",
     "last_message_preview": "Anh chị đã đo được kích thước ô chờ cửa nhà mình chưa ạ? Nếu cần bên em có thể hỗ trợ kỹ thuật qua khảo sát đo đạc thực tế giúp anh chị nhé ạ.",
     "ai_summary": "Khách hỏi kích thước cửa composite, tư vấn kích thước chuẩn và linh hoạt theo ô chờ. Khách im lặng 12h, CSKH nhắn tin follow-up hỗ trợ khảo sát đo đạc.",
@@ -458327,7 +458439,7 @@
     "is_ai_active": true,
     "has_unread_message": false,
     "unread_count": 0,
-    "is_archived": false,
+    "is_archived": true,
     "last_message_at": "2026-09-25T16:14:50.365Z",
     "last_message_preview": "Nhắn tin hỏi thăm gợi mở nhu cầu sau hơn 12 giờ khách chưa phản hồi.",
     "ai_summary": "Nhắn tin hỏi thăm gợi mở nhu cầu sau hơn 12 giờ khách chưa phản hồi.",
