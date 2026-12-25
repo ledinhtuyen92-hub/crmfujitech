@@ -2,10 +2,37 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { Modal, Table, Button, Space, Input, ColorPicker, Form, Popconfirm, message, Tag } from 'antd'
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons'
 import api from '../utils/api'
+import { useAuth } from '../contexts/AuthContext'
 
-function TagManagementModal({ open, onCancel }) {
+function extractApiError(err, fallback) {
+  const data = err?.response?.data
+  if (typeof data === 'string') {
+    const trimmed = data.trim()
+    if (trimmed && !trimmed.startsWith('<')) return trimmed
+  } else if (data && typeof data === 'object') {
+    if (typeof data.detail === 'string' && data.detail) return data.detail
+    if (typeof data.message === 'string' && data.message) return data.message
+    const parts = []
+    Object.values(data).forEach((val) => {
+      if (Array.isArray(val)) {
+        val.forEach((item) => {
+          if (typeof item === 'string' && item) parts.push(item)
+        })
+      } else if (typeof val === 'string' && val) {
+        parts.push(val)
+      }
+    })
+    if (parts.length > 0) return parts.join(' ')
+  }
+  const status = err?.response?.status
+  return status ? `${fallback} (HTTP ${status})` : fallback
+}
+
+function TagManagementModal({ open, onCancel, onTagsChanged }) {
+  const { checkMaintenance } = useAuth()
   const [tags, setTags] = useState([])
   const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [form] = Form.useForm()
 
@@ -15,8 +42,8 @@ function TagManagementModal({ open, onCancel }) {
       const res = await api.get('/crm/tags/')
       const data = Array.isArray(res.data) ? res.data : res.data?.results ?? []
       setTags(data)
-    } catch {
-      message.error('Không thể tải danh sách thẻ (tags).')
+    } catch (err) {
+      message.error(extractApiError(err, 'Không thể tải danh sách thẻ (tags).'))
     } finally {
       setLoading(false)
     }
@@ -32,16 +59,18 @@ function TagManagementModal({ open, onCancel }) {
   }, [open, fetchTags, form])
 
   const handleSave = async (values) => {
+    if (checkMaintenance()) return
     // values.color from ColorPicker is an object or string
-    const colorHex = typeof values.color === 'string' 
-      ? values.color 
+    const colorHex = typeof values.color === 'string'
+      ? values.color
       : values.color?.toHexString?.() || '#1649c9'
 
     const payload = {
-      name: values.name,
-      color: colorHex
+      name: (values.name || '').trim(),
+      color: colorHex,
     }
 
+    setSaving(true)
     try {
       if (editingId) {
         await api.patch(`/crm/tags/${editingId}/`, payload)
@@ -52,13 +81,17 @@ function TagManagementModal({ open, onCancel }) {
       }
       form.resetFields()
       setEditingId(null)
-      fetchTags()
+      await fetchTags()
+      onTagsChanged?.()
     } catch (err) {
-      message.error(err.response?.data?.detail || 'Có lỗi xảy ra khi lưu tag.')
+      message.error(extractApiError(err, 'Có lỗi xảy ra khi lưu tag.'))
+    } finally {
+      setSaving(false)
     }
   }
 
   const handleEdit = (record) => {
+    if (checkMaintenance()) return
     setEditingId(record.id)
     form.setFieldsValue({
       name: record.name,
@@ -72,12 +105,14 @@ function TagManagementModal({ open, onCancel }) {
   }
 
   const handleDelete = async (id) => {
+    if (checkMaintenance()) return
     try {
       await api.delete(`/crm/tags/${id}/`)
       message.success('Đã xóa tag')
-      fetchTags()
-    } catch {
-      message.error('Lỗi khi xóa tag.')
+      await fetchTags()
+      onTagsChanged?.()
+    } catch (err) {
+      message.error(extractApiError(err, 'Lỗi khi xóa tag.'))
     }
   }
 
@@ -113,29 +148,36 @@ function TagManagementModal({ open, onCancel }) {
       footer={null}
       width={600}
     >
-      <Form 
-        form={form} 
-        layout="inline" 
-        onFinish={handleSave} 
-        style={{ marginBottom: 16 }}
+      <Form
+        form={form}
+        layout="inline"
+        onFinish={handleSave}
+        style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 8, rowGap: 8 }}
       >
-        <Form.Item name="name" rules={[{ required: true, message: 'Nhập tên tag' }]}>
-          <Input placeholder="Tên tag mới..." />
+        <Form.Item
+          name="name"
+          rules={[{ required: true, whitespace: true, message: 'Nhập tên tag' }]}
+          style={{ flex: '1 1 200px', marginBottom: 0, marginInlineEnd: 0 }}
+        >
+          <Input placeholder="Tên tag mới..." maxLength={100} />
         </Form.Item>
-        <Form.Item name="color" initialValue="#1649c9">
+        <Form.Item name="color" initialValue="#1649c9" style={{ marginBottom: 0, marginInlineEnd: 0 }}>
           <ColorPicker showText />
         </Form.Item>
-        <Form.Item>
-          <Button type="primary" htmlType="submit" icon={<PlusOutlined />}>
-            {editingId ? 'Cập nhật' : 'Thêm'}
-          </Button>
-          {editingId && (
-            <Button style={{ marginLeft: 8 }} onClick={handleCancelEdit}>Hủy</Button>
-          )}
+        <Form.Item style={{ marginBottom: 0, marginInlineEnd: 0 }}>
+          <Space size={8}>
+            <Button type="primary" htmlType="submit" loading={saving} icon={<PlusOutlined />}>
+              {editingId ? 'Cập nhật' : 'Thêm'}
+            </Button>
+            {editingId && (
+              <Button onClick={handleCancelEdit}>Hủy</Button>
+            )}
+          </Space>
         </Form.Item>
       </Form>
 
-      <Table scroll={{ x: 'max-content' }}
+      <Table
+        scroll={{ x: 'max-content' }}
         dataSource={tags}
         columns={columns}
         rowKey="id"

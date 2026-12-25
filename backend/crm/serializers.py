@@ -10,6 +10,26 @@ class CustomerTagSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "color"]
         read_only_fields = ["id"]
 
+    def validate_name(self, value):
+        name = (value or "").strip()
+        if not name:
+            raise serializers.ValidationError("Tên tag không được để trống.")
+        request = self.context.get("request")
+        company = getattr(getattr(request, "user", None), "company", None) if request else None
+        if company is not None:
+            qs = CustomerTag.objects.filter(company=company, name__iexact=name)
+            if self.instance is not None:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise serializers.ValidationError(f"Tag '{name}' đã tồn tại trong công ty.")
+        return name
+
+    def validate_color(self, value):
+        color = (value or "").strip() or "#1649c9"
+        if len(color) > 20:
+            raise serializers.ValidationError("Mã màu không hợp lệ (tối đa 20 ký tự).")
+        return color
+
 
 class CustomerContactSerializer(serializers.ModelSerializer):
     class Meta:

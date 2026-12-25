@@ -158,16 +158,7 @@ class TenantQuerySetMixin:
             raise serializers.ValidationError(
                 {"company": "Superadmin hệ thống phải được gán công ty để tạo dữ liệu."}
             )
-        dept = serializer.validated_data.get("department")
-        extra_depts = serializer.validated_data.get("extra_departments", [])
-        # Nếu không truyền tường minh is_auto_assign_target, kế thừa mặc định từ phòng ban (chính hoặc kiêm nhiệm)
-        if "is_auto_assign_target" not in serializer.validated_data:
-            has_auto = (dept and dept.is_auto_assign_target) or any(
-                ed.is_auto_assign_target for ed in extra_depts
-            )
-            serializer.save(company=company, is_auto_assign_target=bool(has_auto))
-        else:
-            serializer.save(company=company)
+        serializer.save(company=company)
 
 
 # ─────────────────────────────────────────────
@@ -437,7 +428,16 @@ class UserViewSet(TenantQuerySetMixin, viewsets.ModelViewSet):
                 f"Đã đạt giới hạn số nhân viên ({company.user_limit}). "
                 f"Vui lòng nâng cấp gói dịch vụ."
             )
-        serializer.save(company=company)
+        dept = serializer.validated_data.get("department")
+        extra_depts = serializer.validated_data.get("extra_departments", [])
+        # Nếu không truyền tường minh is_auto_assign_target, kế thừa mặc định từ phòng ban (chính hoặc kiêm nhiệm)
+        if "is_auto_assign_target" not in serializer.validated_data:
+            has_auto = (dept and dept.is_auto_assign_target) or any(
+                ed.is_auto_assign_target for ed in extra_depts
+            )
+            serializer.save(company=company, is_auto_assign_target=bool(has_auto))
+        else:
+            serializer.save(company=company)
 
     def perform_destroy(self, instance):
         if instance.is_superuser:
