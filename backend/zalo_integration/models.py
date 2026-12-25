@@ -123,6 +123,16 @@ class ZaloOaConfig(models.Model):
     )
 
     is_active = models.BooleanField(default=True, verbose_name="Đang hoạt động")
+    needs_reauth = models.BooleanField(
+        default=False,
+        verbose_name="Cần đăng nhập cấp lại Token",
+        help_text="Tự động bật khi Zalo từ chối vĩnh viễn Refresh Token (-14014/-124) để tạm dừng auto-refresh tránh spam."
+    )
+    last_refresh_error = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Lỗi refresh token gần nhất",
+    )
     is_ai_active = models.BooleanField(
         default=True,
         verbose_name="Bật/Tắt AI toàn cục",
@@ -163,14 +173,14 @@ class ZaloOaConfig(models.Model):
 
     @property
     def is_token_near_expiry(self):
-        """True nếu token còn dưới 30 phút để sống (cần refresh).
-        
-        Lưu ý: Zalo cấp access_token sống 1 giờ và refresh_token là single-use.
-        Cửa sổ 30 phút đảm bảo Celery không refresh ngay sau khi OAuth vừa lấy token mới.
+        """True nếu token còn dưới 6 giờ để sống hoặc đã hết hạn (cần refresh sớm).
+
+        Access token Zalo sống ~25 giờ và refresh_token là single-use.
+        Refresh trước 6 giờ giúp có nhiều chu kỳ retry nếu mạng chập chờn và tránh đụng lúc đang gửi tin.
         """
         if not self.token_expires_at:
             return True
-        return timezone.now() >= (self.token_expires_at - timedelta(minutes=30))
+        return timezone.now() >= (self.token_expires_at - timedelta(hours=6))
 
 
 

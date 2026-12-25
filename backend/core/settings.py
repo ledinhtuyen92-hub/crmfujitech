@@ -40,6 +40,14 @@ if DEBUG:
     ALLOWED_HOSTS += ['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.app', '.ngrok.io', '*']
 SITE_URL = env('SITE_URL', default='http://localhost:8000')
 
+# Chỉ tự động refresh Zalo OA Token ở môi trường Production để tránh Localhost tranh giành single-use refresh_token với VPS
+_default_zalo_auto_refresh = (
+    not DEBUG
+    and "localhost" not in SITE_URL.lower()
+    and "127.0.0.1" not in SITE_URL
+)
+ZALO_AUTO_REFRESH_ENABLED = env.bool("ZALO_AUTO_REFRESH_ENABLED", default=_default_zalo_auto_refresh)
+
 # CSRF trusted origins: thêm cả http và https của SITE_URL
 _csrf_origins = [SITE_URL]
 if SITE_URL.startswith('https://'):
