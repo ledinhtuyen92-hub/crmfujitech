@@ -752,6 +752,11 @@ class SystemBackupConfigViewSet(viewsets.ModelViewSet):
     def trigger_restore(self, request):
         password = request.data.get('password')
         filename = request.data.get('filename')
+        raw_sync_media = request.data.get('sync_media', True)
+        if isinstance(raw_sync_media, bool):
+            sync_media = raw_sync_media
+        else:
+            sync_media = str(raw_sync_media).strip().lower() not in ('false', '0', 'no')
 
         if not password or not filename:
             return Response({"error": "Thiếu thông tin mật khẩu hoặc tên file."}, status=400)
@@ -762,7 +767,7 @@ class SystemBackupConfigViewSet(viewsets.ModelViewSet):
         
         # Gọi tiến trình khôi phục
         from core.tasks import run_restore_task
-        run_restore_task.delay(filename)
+        run_restore_task.delay(filename, sync_media=sync_media)
         return Response({"status": "success", "message": "Đã bắt đầu tiến trình khôi phục dữ liệu dưới nền."})
 
 

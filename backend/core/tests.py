@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from django.core.management import call_command
 from django.db import connection
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
 
 from core.tasks import run_restore_task
 from dashboard.models import BackupHistoryLog, SystemBackupConfig
@@ -16,6 +16,12 @@ from users.models import Company
 
 class RestoreBackupTaskTests(TransactionTestCase):
     def setUp(self):
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp_media.cleanup)
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
+        self.addCleanup(self._media_override.disable)
+
         self.company = Company.objects.create(
             name="Restore Initial Co",
             workspace_id="RST01",
@@ -141,4 +147,38 @@ class RestoreBackupTaskTests(TransactionTestCase):
         self.assertIsNotNone(log)
         self.assertEqual(log.status, "error")
         self.assertTrue(Company.objects.filter(pk=self.company.id).exists())
+
+    def test_restore_db_only_skips_media_sync_and_gc(self):
+        out = io.StringIO()
+        call_command(
+            "dumpdata",
+            "users.Company",
+            "dashboard.SystemBackupConfig",
+            natural_foreign=True,
+            natural_primary=True,
+            stdout=out,
+        )
+        records = json.loads(out.getvalue())
+        with tempfile.TemporaryDirectory() as tmp_dir, tempfile.TemporaryDirectory() as media_dir:
+            existing_file = Path(media_dir) / "keep_me.txt"
+            existing_file.write_text("keep", encoding="utf-8")
+
+            source_tar = self._build_backup_tar(tmp_dir, "crm_db_backup_dbonly.tar.gz", records)
+            fake_s3 = MagicMock()
+            fake_s3.download_file.side_effect = lambda _b, _k, dst: Path(dst).write_bytes(
+                source_tar.read_bytes()
+            )
+
+            with self.settings(MEDIA_ROOT=media_dir), patch("boto3.client", return_value=fake_s3):
+                run_restore_task("crm_db_backup_dbonly.tar.gz", sync_media=False)
+
+            # File media local vẫn được giữ nguyên và không gọi paginator tải từ R2
+            self.assertTrue(existing_file.exists())
+            fake_s3.get_paginator.assert_not_called()
+
+        log = BackupHistoryLog.objects.filter(action_type="restore").order_by("-id").first()
+        self.assertIsNotNone(log)
+        self.assertEqual(log.status, "success", log.logs)
+        self.assertIn("Chỉ Database, bỏ qua Media", log.logs)
+        self.assertIn("Không kéo lại file Media", log.logs)
 
