@@ -373,6 +373,46 @@ def _prepare_restore_json(json_path, logs):
     return filtered_path
 
 
+def _relax_extra_not_null_columns(logs):
+    """Nếu DB còn cột NOT NULL từ nhánh khác không thuộc model hiện tại, gỡ NOT NULL để loaddata không lỗi."""
+    from django.apps import apps
+    from django.db import connection
+
+    if connection.vendor != 'postgresql':
+        return
+
+    model_columns_by_table = {
+        model._meta.db_table: {f.column for f in model._meta.local_concrete_fields}
+        for model in apps.get_models()
+    }
+    if not model_columns_by_table:
+        return
+
+    relaxed = []
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT table_name, column_name
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = ANY(%s)
+              AND is_nullable = 'NO'
+              AND column_default IS NULL
+            ORDER BY table_name, ordinal_position
+            """,
+            [list(model_columns_by_table.keys())],
+        )
+        for table_name, column_name in cursor.fetchall():
+            if column_name not in model_columns_by_table.get(table_name, set()):
+                quoted_table = connection.ops.quote_name(table_name)
+                quoted_col = connection.ops.quote_name(column_name)
+                cursor.execute(f"ALTER TABLE {quoted_table} ALTER COLUMN {quoted_col} DROP NOT NULL;")
+                relaxed.append(f"{table_name}.{column_name}")
+
+    if relaxed:
+        logs.append(f"   [Lưu ý] Gỡ ràng buộc NOT NULL cho cột thừa từ phiên bản khác: {', '.join(relaxed)}")
+
+
 @shared_task
 def run_restore_task(filename):
     from dashboard.models import SystemBackupConfig, BackupHistoryLog
@@ -424,6 +464,7 @@ def run_restore_task(filename):
             with transaction.atomic():
                 # allow_cascade=True dùng TRUNCATE ... CASCADE để không lỗi FK khi DB có bảng từ nhánh khác (vd: live_sessions ở V2)
                 call_command('flush', '--no-input', allow_cascade=True)
+                _relax_extra_not_null_columns(logs)
                 call_command('loaddata', restore_json_path, ignorenonexistent=True)
             # Tạo bản ghi BackupHistoryLog mới cho phiên restore này thay vì ghi đè bản ghi cũ vừa khôi phục
             log.pk = None

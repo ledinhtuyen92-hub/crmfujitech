@@ -51,9 +51,21 @@ class RestoreBackupTaskTests(TransactionTestCase):
                 "INSERT INTO test_unregistered_liveplatformproduct (company_id) VALUES (%s);",
                 [self.company.id],
             )
+            # Giả lập cột NOT NULL không default bị sót lại từ nhánh V2 (vd: ai_agents_aiagent.tts_speed)
+            cursor.execute(
+                """
+                ALTER TABLE users_company
+                ADD COLUMN IF NOT EXISTS test_v2_not_null_col VARCHAR(50) NOT NULL DEFAULT 'legacy';
+                ALTER TABLE users_company
+                ALTER COLUMN test_v2_not_null_col DROP DEFAULT;
+                """
+            )
         self.addCleanup(
             lambda: connection.cursor().execute(
-                "DROP TABLE IF EXISTS test_unregistered_liveplatformproduct;"
+                """
+                DROP TABLE IF EXISTS test_unregistered_liveplatformproduct;
+                ALTER TABLE users_company DROP COLUMN IF EXISTS test_v2_not_null_col;
+                """
             )
         )
 
@@ -99,6 +111,7 @@ class RestoreBackupTaskTests(TransactionTestCase):
         self.assertEqual(log.status, "success", log.logs)
         self.assertIn("live_sessions.liveplatformproduct (1)", log.logs)
         self.assertIn("users.company: future_v2_only_field", log.logs)
+        self.assertIn("users_company.test_v2_not_null_col", log.logs)
         self.assertEqual(Company.objects.get(pk=self.company.id).name, "Restored Company Name")
         with connection.cursor() as cursor:
             cursor.execute("SELECT COUNT(*) FROM test_unregistered_liveplatformproduct;")
